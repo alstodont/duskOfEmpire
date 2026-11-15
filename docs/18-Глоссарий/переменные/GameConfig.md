@@ -17,7 +17,7 @@ description: "Снимок config.json в памяти после загрузк
 
 ## Смысл
 
-[[GameConfig#Определение|GameConfig]] заполняется из `config.json`. Хост читает снимок и отдаёт правила матча через [[IMatchConfig#Определение|IMatchConfig]]. Скаляры снимка: [[FriendlyFirePct#Определение|FriendlyFirePct]] и [[RespawnPvpveSec#Определение|RespawnPvpveSec]]. Таймеры лута лежат в секции [[GameConfig#^glossary-def-Loot|Loot]].
+[[GameConfig#Определение|GameConfig]] заполняется из `config.json`. Хост читает снимок и отдаёт правила матча через [[IMatchConfig#Определение|IMatchConfig]]. Скаляры снимка: [[FriendlyFirePct#Определение|FriendlyFirePct]], [[RespawnPvpveSec#Определение|RespawnPvpveSec]], [[PlayerHalfM#Определение|PlayerHalfM]] и [[MoveSpeedMps#Определение|MoveSpeedMps]]. Таймеры лута лежат в секции [[GameConfig#^glossary-def-Loot|Loot]].
 
 ## Принимаемые типы данных
 
@@ -78,3 +78,5 @@ description: "Снимок config.json в памяти после загрузк
 - [[ENGINE#7. Конфигурация]] — состав снимка
 - [[12-Журнал-решений#DR-008]] — значения по умолчанию
 - [[PHASE0#P0.4. Ключевые контракты]] — объявление типа
+- [[PHASE1#2. Масштаб]] — полуразмер игрока и скорость в том же снимке
+- [[12-Журнал-решений#DR-009]] — значения 0,4 м и 6 м/с
