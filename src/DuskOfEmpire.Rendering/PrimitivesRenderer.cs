@@ -18,7 +18,11 @@ public sealed class PrimitivesRenderer : IDisposable
     }
 
     public void Begin(Matrix view) =>
-        _batch.Begin(samplerState: SamplerState.LinearClamp, transformMatrix: view);
+        // The camera scale is negative on Y, so the default cull drops every quad.
+        _batch.Begin(
+            rasterizerState: RasterizerState.CullNone,
+            samplerState: SamplerState.LinearClamp,
+            transformMatrix: view);
 
     public void DrawAabb(Aabb box, Color color)
     {

@@ -45,9 +45,9 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         if (_memory is null || _light is null)
             throw new InvalidOperationException("effect stubs are missing");
 
-        var view = _camera.View(_device.Viewport.Width, _device.Viewport.Height);
         _device.SetRenderTarget(_targets.Scene);
         _device.Clear(new Color(24, 22, 28));
+        var view = _camera.View(_device.Viewport.Width, _device.Viewport.Height);
         _primitives.Begin(view);
         foreach (var collider in ctx.Colliders)
             _primitives.DrawAabb(collider.Bounds, new Color(70, 68, 78));

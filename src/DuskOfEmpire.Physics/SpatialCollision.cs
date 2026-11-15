@@ -17,8 +17,11 @@ public sealed class SpatialCollision : ICollisionWorld
         var world = new SpatialCollision(2f);
         world.Add(new Aabb(new Vector2(0f, 0f), new Vector2(1f, 1f)));
         var blocked = world.Move(new Vector2(-1f, 0.5f), new Vector2(0.4f, 0.4f), new Vector2(2f, 0f));
-        if (blocked.X != -1f || blocked.Y != 0.5f)
-            throw new InvalidOperationException("spatial hash rejected a blocked move");
+        if (MathF.Abs(blocked.X - (-0.4f)) > 0.0001f || blocked.Y != 0.5f)
+            throw new InvalidOperationException("spatial hash did not stop flush with the wall");
+        var near = world.Move(new Vector2(-0.5f, 0.5f), new Vector2(0.4f, 0.4f), new Vector2(0.2f, 0f));
+        if (MathF.Abs(near.X - (-0.4f)) > 0.0001f)
+            throw new InvalidOperationException("spatial hash left a gap against the wall");
         var free = world.Move(new Vector2(-2f, 0.5f), new Vector2(0.2f, 0.2f), new Vector2(0.5f, 0f));
         if (MathF.Abs(free.X - (-1.5f)) > 0.0001f || MathF.Abs(free.Y - 0.5f) > 0.0001f)
             throw new InvalidOperationException("spatial hash rejected a free move");
@@ -60,9 +63,47 @@ public sealed class SpatialCollision : ICollisionWorld
     {
         if (delta.X == 0f && delta.Y == 0f)
             return position;
-        var next = position + delta;
-        Query(Aabb.FromCenter(next, halfExtents), _hits);
-        return _hits.Count == 0 ? next : position;
+
+        var alongX = delta.X != 0f;
+        var deltaAxis = alongX ? delta.X : delta.Y;
+        var sign = MathF.Sign(deltaAxis);
+        var distance = MathF.Abs(deltaAxis);
+        Query(Aabb.FromCenter(position + delta, halfExtents), _hits);
+        if (_hits.Count == 0)
+            return position + delta;
+
+        var crossMin = alongX ? position.Y - halfExtents.Y : position.X - halfExtents.X;
+        var crossMax = alongX ? position.Y + halfExtents.Y : position.X + halfExtents.X;
+        var half = alongX ? halfExtents.X : halfExtents.Y;
+        var origin = alongX ? position.X : position.Y;
+        var leading = origin + sign * half;
+
+        foreach (var id in _hits)
+        {
+            var wall = _boxes[id];
+            var wallCrossMin = alongX ? wall.Min.Y : wall.Min.X;
+            var wallCrossMax = alongX ? wall.Max.Y : wall.Max.X;
+            if (wallCrossMax <= crossMin || wallCrossMin >= crossMax)
+                continue;
+
+            var face = alongX
+                ? (sign > 0f ? wall.Min.X : wall.Max.X)
+                : (sign > 0f ? wall.Min.Y : wall.Max.Y);
+            var gap = sign > 0f ? face - leading : leading - face;
+            if (gap < -0.0001f)
+            {
+                distance = 0f;
+                continue;
+            }
+
+            if (gap < distance)
+                distance = gap;
+        }
+
+        var moved = sign * distance;
+        return alongX
+            ? new Vector2(position.X + moved, position.Y)
+            : new Vector2(position.X, position.Y + moved);
     }
 
     private void Query(Aabb box, List<int> hits)
