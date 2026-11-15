@@ -17,7 +17,7 @@ description: "Снимок config.json в памяти после загрузк
 
 ## Смысл
 
-[[GameConfig#Определение|GameConfig]] заполняется из `config.json`. Хост читает снимок и отдаёт правила матча через [[IMatchConfig#Определение|IMatchConfig]]. Скаляры снимка: [[FriendlyFirePct#Определение|FriendlyFirePct]], [[RespawnPvpveSec#Определение|RespawnPvpveSec]], [[PlayerHalfM#Определение|PlayerHalfM]] и [[MoveSpeedMps#Определение|MoveSpeedMps]]. Таймеры лута лежат в секции [[GameConfig#^glossary-def-Loot|Loot]].
+[[GameConfig#Определение|GameConfig]] заполняется из `config.json`. Хост читает снимок и отдаёт правила матча через [[IMatchConfig#Определение|IMatchConfig]]. Скаляры снимка: [[FriendlyFirePct#Определение|FriendlyFirePct]], [[RespawnPvpveSec#Определение|RespawnPvpveSec]], [[PlayerHalfM#Определение|PlayerHalfM]], [[MoveSpeedMps#Определение|MoveSpeedMps]], [[RoofHideRadiusM#Определение|RoofHideRadiusM]] и [[PeekRadiusM#Определение|PeekRadiusM]]. Таймеры лута лежат в секции [[GameConfig#^glossary-def-Loot|Loot]].
 
 ## Принимаемые типы данных
 
