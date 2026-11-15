@@ -30,4 +30,8 @@ public sealed class GameConfig
     public LootSection Loot { get; init; } = new();
     public int FriendlyFirePct { get; init; } = 10;
     public int RespawnPvpveSec { get; init; } = 30;
+    public float PlayerHalfM { get; init; } = 0.4f;
+    public float MoveSpeedMps { get; init; } = 6f;
+    public float RoofHideRadiusM { get; init; } = 1.5f;
+    public float PeekRadiusM { get; init; } = 4f;
 }

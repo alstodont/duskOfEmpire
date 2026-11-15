@@ -11,5 +11,9 @@
     "ShooterConsumableCooldownSec": 30
   },
   "FriendlyFirePct": 10,
-  "RespawnPvpveSec": 30
+  "RespawnPvpveSec": 30,
+  "PlayerHalfM": 0.4,
+  "MoveSpeedMps": 6,
+  "RoofHideRadiusM": 1.5,
+  "PeekRadiusM": 4
 }

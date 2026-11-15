@@ -1,3 +1,4 @@
+using System.Numerics;
 using DuskOfEmpire.Core.Math;
 
 namespace DuskOfEmpire.Core.Map;
@@ -16,22 +17,22 @@ public sealed class BoxCollider : ICollider
 
 public sealed class MapData
 {
+    public Vector2 Spawn { get; init; }
     public IReadOnlyList<ICollider> Colliders { get; init; } = Array.Empty<ICollider>();
 }
 
 public interface IMapLoader
 {
-    MapData Load(string path);
+    MapData Load(string path, float playerHalfM);
 }
 
 public sealed class JsonMapLoader : IMapLoader
 {
-    public MapData Load(string path)
+    public MapFile File { get; private set; } = new();
+
+    public MapData Load(string path, float playerHalfM)
     {
-        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
-        if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
-            throw new InvalidDataException($"{path} must be a JSON object");
-        // shortcut: collider fields arrive with the map contract in Phase 1
-        return new MapData();
+        File = MapFile.Read(path);
+        return File.Build(playerHalfM);
     }
 }

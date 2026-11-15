@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <MonoGamePlatform>DesktopGL</MonoGamePlatform>
+    <AssemblyName>DuskOfEmpire.MapInspector</AssemblyName>
+    <RootNamespace>DuskOfEmpire.MapInspector</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DuskOfEmpire.Core\DuskOfEmpire.Core.csproj" />
+    <ProjectReference Include="..\..\src\DuskOfEmpire.Rendering\DuskOfEmpire.Rendering.csproj" />
+  </ItemGroup>
+</Project>

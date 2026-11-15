@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using SimVec2 = System.Numerics.Vector2;
 using Microsoft.Xna.Framework.Graphics;
+using DuskOfEmpire.Core.Map;
 using DuskOfEmpire.Core.Math;
 using DuskOfEmpire.Core.Sim;
 
@@ -8,7 +9,9 @@ namespace DuskOfEmpire.Rendering;
 
 public sealed class CubeRenderer : IRenderSystem, IDisposable
 {
-    private static readonly SimVec2 PlayerHalf = new(0.4f, 0.4f);
+    private static readonly Color FloorColor = new(92, 74, 58);
+    private static readonly Color WallColor = new(150, 142, 132);
+    private static readonly Color RoofColor = new(62, 68, 78);
     private static readonly SimVec2 NoseHalf = new(0.12f, 0.12f);
 
     private readonly GraphicsDevice _device;
@@ -49,11 +52,13 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         _device.Clear(new Color(24, 22, 28));
         var view = _camera.View(_device.Viewport.Width, _device.Viewport.Height);
         _primitives.Begin(view);
-        foreach (var collider in ctx.Colliders)
-            _primitives.DrawAabb(collider.Bounds, new Color(70, 68, 78));
-        _primitives.DrawAabb(Aabb.FromCenter(ctx.PlayerPosition, PlayerHalf), new Color(196, 122, 58));
+        DrawQuarter(ctx);
+        var half = new SimVec2(ctx.PlayerHalfM, ctx.PlayerHalfM);
+        _primitives.DrawAabb(Aabb.FromCenter(ctx.PlayerPosition, half), new Color(196, 122, 58));
         var forward = new SimVec2(MathF.Cos(ctx.PlayerFacingRadians), MathF.Sin(ctx.PlayerFacingRadians));
-        _primitives.DrawAabb(Aabb.FromCenter(ctx.PlayerPosition + forward * 0.55f, NoseHalf), new Color(240, 230, 210));
+        _primitives.DrawAabb(
+            Aabb.FromCenter(ctx.PlayerPosition + forward * (ctx.PlayerHalfM + 0.15f), NoseHalf),
+            new Color(240, 230, 210));
         _primitives.End();
 
         ClearTarget(_targets.MemoryMask);
@@ -68,6 +73,74 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
     {
         _primitives.Dispose();
         _targets.Dispose();
+    }
+
+    private void DrawQuarter(in RenderContext ctx)
+    {
+        foreach (var house in ctx.Houses)
+        {
+            if (RoofHidden(house, ctx))
+                DrawCells(house, FloorColor);
+        }
+
+        foreach (var collider in ctx.Colliders)
+            _primitives.DrawAabb(collider.Bounds, WallColor);
+
+        foreach (var house in ctx.Houses)
+        {
+            if (RoofHidden(house, ctx))
+                continue;
+            DrawCells(house, RoofColor);
+            if (!Peeking(house, ctx))
+                continue;
+            foreach (var opening in house.Openings)
+            {
+                if (opening.Kind is "window" or "gap")
+                    _primitives.DrawAabb(opening.FloorStrip, FloorColor);
+            }
+        }
+    }
+
+    private static bool RoofHidden(HouseView house, in RenderContext ctx) =>
+        house.Contains(ctx.PlayerPosition) || house.DistanceToWall(ctx.PlayerPosition) < ctx.RoofHideRadiusM;
+
+    private static bool Peeking(HouseView house, in RenderContext ctx)
+    {
+        var distance = house.DistanceToWall(ctx.PlayerPosition);
+        return !house.Contains(ctx.PlayerPosition)
+            && distance >= ctx.RoofHideRadiusM
+            && distance <= ctx.PeekRadiusM;
+    }
+
+    private void DrawCells(HouseView house, Color color)
+    {
+        if (house.Contour.Length == 0 || house.CellSizeM <= 0f)
+            return;
+        var cell = house.CellSizeM;
+        var minX = int.MaxValue;
+        var minY = int.MaxValue;
+        var maxX = int.MinValue;
+        var maxY = int.MinValue;
+        foreach (var point in house.Contour)
+        {
+            minX = global::System.Math.Min(minX, (int)MathF.Floor(point.X / cell));
+            minY = global::System.Math.Min(minY, (int)MathF.Floor(point.Y / cell));
+            maxX = global::System.Math.Max(maxX, (int)MathF.Floor(point.X / cell));
+            maxY = global::System.Math.Max(maxY, (int)MathF.Floor(point.Y / cell));
+        }
+
+        for (var x = minX; x < maxX; x++)
+        {
+            for (var y = minY; y < maxY; y++)
+            {
+                var center = new SimVec2((x + 0.5f) * cell, (y + 0.5f) * cell);
+                if (!house.Contains(center))
+                    continue;
+                _primitives.DrawAabb(
+                    new Aabb(new SimVec2(x * cell, y * cell), new SimVec2((x + 1) * cell, (y + 1) * cell)),
+                    color);
+            }
+        }
     }
 
     private void ClearTarget(RenderTarget2D target)

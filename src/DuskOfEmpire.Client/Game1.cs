@@ -26,6 +26,7 @@ public sealed class Game1 : Game
     private readonly KeyboardInputSource _input = new();
     private readonly Camera2D _camera = new();
 
+    private JsonMapLoader? _maps;
     private ClientWorld? _client;
     private IClientPrefs? _prefs;
     private CubeRenderer? _renderer;
@@ -57,7 +58,8 @@ public sealed class Game1 : Game
     {
         var match = new MatchConfig(ConfigLoader.LoadMatch(Path.Combine(_dataRoot, "config.json")));
         _prefs = ConfigLoader.LoadClient(Path.Combine(_dataRoot, "client.json"));
-        var map = new JsonMapLoader().Load(Path.Combine(_dataRoot, "maps", "test_city.json"));
+        _maps = new JsonMapLoader();
+        var map = _maps.Load(Path.Combine(_dataRoot, "maps", "test_city.json"), match.PlayerHalfM);
         _client = new ClientWorld(match, map);
         _renderer = new CubeRenderer(GraphicsDevice, _camera);
         _renderer.Resize(GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
@@ -106,7 +108,7 @@ public sealed class Game1 : Game
 
     protected override void Draw(GameTime gameTime)
     {
-        if (_client is null || _prefs is null || _renderer is null || _overlay is null)
+        if (_client is null || _prefs is null || _renderer is null || _overlay is null || _maps is null)
         {
             GraphicsDevice.Clear(Color.Black);
             base.Draw(gameTime);
@@ -119,7 +121,11 @@ public sealed class Game1 : Game
         {
             PlayerPosition = pose.Position,
             PlayerFacingRadians = pose.FacingRadians,
+            PlayerHalfM = _client.Host.Match.PlayerHalfM,
+            RoofHideRadiusM = _client.Host.Match.RoofHideRadiusM,
+            PeekRadiusM = _client.Host.Match.PeekRadiusM,
             Colliders = _client.Host.Colliders,
+            Houses = _maps.File.Views,
         });
         _overlay.Draw(gameTime, _client.Host.TickIndex, Version, _prefs, _client.Host.Match, () => _reloadPrefs = true);
         base.Draw(gameTime);

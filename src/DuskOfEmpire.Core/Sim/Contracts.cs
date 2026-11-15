@@ -50,11 +50,17 @@ public readonly struct SimContext
     public World World { get; init; }
     public Entity Player { get; init; }
     public ICollisionWorld Collision { get; init; }
+    public float PlayerHalfM { get; init; }
+    public float MoveSpeedMps { get; init; }
 }
 
 public readonly struct RenderContext
 {
     public Vector2 PlayerPosition { get; init; }
     public float PlayerFacingRadians { get; init; }
+    public float PlayerHalfM { get; init; }
+    public float RoofHideRadiusM { get; init; }
+    public float PeekRadiusM { get; init; }
     public IReadOnlyList<ICollider> Colliders { get; init; }
+    public IReadOnlyList<HouseView> Houses { get; init; }
 }
