@@ -17,7 +17,7 @@ description: "Контракт правил матча. Экземпляр за�
 
 ## Смысл
 
-[[IMatchConfig#Определение|IMatchConfig]] покрывает память, урон, урон по союзнику, орды, таймеры лута и скиллы. Числа Phase 0 берёт из [[GameConfig#Определение|GameConfig]]. Phase 1 добавляет в тот же снимок [[PlayerHalfM#Определение|PlayerHalfM]], [[MoveSpeedMps#Определение|MoveSpeedMps]], [[RoofHideRadiusM#Определение|RoofHideRadiusM]] и [[PeekRadiusM#Определение|PeekRadiusM]]. В Phase 0 сети может не быть: тип в коде уже отделён от [[IClientPrefs#Определение|IClientPrefs]]. Имена прочих членов, кроме чисел из [[12-Журнал-решений#DR-008]] и [[12-Журнал-решений#DR-009]], по-прежнему не заданы.
+[[IMatchConfig#Определение|IMatchConfig]] покрывает память, урон, урон по союзнику, орды, таймеры лута и скиллы. Числа Phase 0 берёт из [[GameConfig#Определение|GameConfig]]. Phase 1 добавляет в тот же снимок [[PlayerHalfM#Определение|PlayerHalfM]], [[MoveSpeedMps#Определение|MoveSpeedMps]], [[RoofHideRadiusM#Определение|RoofHideRadiusM]] и [[PeekRadiusM#Определение|PeekRadiusM]]. В Phase 0 сети может не быть: тип в коде уже отделён от [[IClientPrefs#Определение|IClientPrefs]]. Phase 2 добавляет [[TurnRateDegPerSec#Определение|TurnRateDegPerSec]], [[StanceHalfAngleDeg#Определение|StanceHalfAngleDeg]], [[StanceRangeM#Определение|StanceRangeM]], [[AimHalfAngleDeg#Определение|AimHalfAngleDeg]], [[AimRangeM#Определение|AimRangeM]], [[KickRangeM#Определение|KickRangeM]], [[KickDamage#Определение|KickDamage]] и [[KickImpulse#Определение|KickImpulse]]. Их величины концепт не задаёт. Имена прочих членов по-прежнему не заданы.
 
 ## Принимаемые типы данных
 
@@ -41,3 +41,5 @@ description: "Контракт правил матча. Экземпляр за�
 - [[PHASE0#P0.4. Ключевые контракты]] — требование разделить типы до сети
 - [[PHASE1#2. Масштаб]] — полуразмер игрока и скорость
 - [[12-Журнал-решений#DR-009]] — числа Phase 1 в правилах матча
+- [[PHASE2#3. Сектор]] — клин стойки и прицела
+- [[12-Журнал-решений#DR-014]] — выстрел и пинок хоста
