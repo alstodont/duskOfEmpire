@@ -17,13 +17,14 @@ public sealed class DebugOverlay
         _imgui.RebuildFontAtlas();
     }
 
-    public void Draw(GameTime time, int tick, string version, IClientPrefs prefs, IMatchConfig match, Action reloadClientPrefs)
+    public void Draw(GameTime time, int tick, string version, IClientPrefs prefs, IMatchConfig match, string weapon, Action reloadClientPrefs)
     {
         _imgui.BeforeLayout(_game, time);
         ImGui.Begin("duskOfEmpire");
         ImGui.Text($"FPS {ImGui.GetIO().Framerate:0}");
         ImGui.Text($"version {version}");
         ImGui.Text($"tick {tick} @ 30 Hz");
+        ImGui.Text($"weapon {weapon}");
         ImGui.Text($"friendly fire {match.FriendlyFirePct}%");
         ImGui.Text($"volume {prefs.Volume:0.00}");
         ImGui.Text($"mouse {prefs.MouseSensitivity:0.00}");

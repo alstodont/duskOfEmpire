@@ -15,5 +15,13 @@
   "PlayerHalfM": 0.4,
   "MoveSpeedMps": 6,
   "RoofHideRadiusM": 1.5,
-  "PeekRadiusM": 4
+  "PeekRadiusM": 4,
+  "TurnRateDegPerSec": 180,
+  "StanceHalfAngleDeg": 30,
+  "StanceRangeM": 4,
+  "KickRangeM": 1,
+  "KickContactM": 0.75,
+  "KickDamage": 1,
+  "PlayerMassKg": 80,
+  "CrateMassKg": 15
 }

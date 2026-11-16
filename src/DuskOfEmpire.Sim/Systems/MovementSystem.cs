@@ -10,10 +10,6 @@ public sealed class MovementSystem : ISimSystem
     public void Update(in SimContext ctx)
     {
         ref var pose = ref ctx.World.Get<Pose>(ctx.Player);
-        var aim = ctx.Input.AimWorld - pose.Position;
-        if (aim.LengthSquared() > 0.000001f)
-            pose.FacingRadians = MathF.Atan2(aim.Y, aim.X);
-
         var move = ctx.Input.Move;
         if (move.LengthSquared() > 1f)
             move = Vector2.Normalize(move);

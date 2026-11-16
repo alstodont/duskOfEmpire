@@ -12,6 +12,14 @@ public interface IMatchConfig
     float MoveSpeedMps { get; }
     float RoofHideRadiusM { get; }
     float PeekRadiusM { get; }
+    float TurnRateDegPerSec { get; }
+    float StanceHalfAngleDeg { get; }
+    float StanceRangeM { get; }
+    float KickRangeM { get; }
+    float KickContactM { get; }
+    float KickDamage { get; }
+    float PlayerMassKg { get; }
+    float CrateMassKg { get; }
 }
 
 public sealed class MatchConfig : IMatchConfig
@@ -28,4 +36,12 @@ public sealed class MatchConfig : IMatchConfig
     public float MoveSpeedMps => Snapshot.MoveSpeedMps;
     public float RoofHideRadiusM => Snapshot.RoofHideRadiusM;
     public float PeekRadiusM => Snapshot.PeekRadiusM;
+    public float TurnRateDegPerSec => Snapshot.TurnRateDegPerSec;
+    public float StanceHalfAngleDeg => Snapshot.StanceHalfAngleDeg;
+    public float StanceRangeM => Snapshot.StanceRangeM;
+    public float KickRangeM => Snapshot.KickRangeM;
+    public float KickContactM => Snapshot.KickContactM;
+    public float KickDamage => Snapshot.KickDamage;
+    public float PlayerMassKg => Snapshot.PlayerMassKg;
+    public float CrateMassKg => Snapshot.CrateMassKg;
 }

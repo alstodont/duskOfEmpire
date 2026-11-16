@@ -23,12 +23,13 @@ public sealed class HostWorld : ISimClock, IDisposable
     {
         Match = match;
         _world = World.Create();
-        _player = _world.Create(Component<Pose>.ComponentType);
+        _player = _world.Create(Component<Pose>.ComponentType, Component<Arms>.ComponentType);
         _player.Set(new Pose { Position = map.Spawn });
+        _player.Set(new Arms());
         _collision = new SpatialCollision(4f);
         foreach (var collider in map.Colliders)
             AddSolid(collider.Bounds);
-        _systems = [new MovementSystem()];
+        _systems = [new MovementSystem(), new CombatSystem()];
     }
 
     public IMatchConfig Match { get; }
@@ -37,6 +38,14 @@ public sealed class HostWorld : ISimClock, IDisposable
     public InputFrame Input { get; set; }
     public IReadOnlyList<ICollider> Colliders => _colliders;
     public Pose PlayerPose => _world.Get<Pose>(_player);
+    public Arms PlayerArms => _world.Get<Arms>(_player);
+
+    public void BeginFrame()
+    {
+        ref var arms = ref _world.Get<Arms>(_player);
+        arms.ShowShot = false;
+        arms.ShowKick = false;
+    }
 
     public void Step(float fixedDt)
     {
@@ -49,9 +58,14 @@ public sealed class HostWorld : ISimClock, IDisposable
             Collision = _collision,
             PlayerHalfM = Match.PlayerHalfM,
             MoveSpeedMps = Match.MoveSpeedMps,
+            TurnRateDegPerSec = Match.TurnRateDegPerSec,
+            StanceHalfAngleDeg = Match.StanceHalfAngleDeg,
+            StanceRangeM = Match.StanceRangeM,
+            KickContactM = Match.KickContactM,
         };
         foreach (var system in _systems)
             system.Update(in ctx);
+        Input = new InputFrame(Input.Move, Input.AimWorld);
         TickIndex++;
     }
 

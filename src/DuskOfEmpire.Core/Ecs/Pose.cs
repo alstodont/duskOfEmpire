@@ -6,4 +6,5 @@ public struct Pose
 {
     public Vector2 Position;
     public float FacingRadians;
+    public float AimRadians;
 }

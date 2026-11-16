@@ -2,5 +2,9 @@
   "Volume": 1,
   "MouseSensitivity": 1,
   "Brightness": 1,
-  "PostEffectQuality": 1
+  "PostEffectQuality": 1,
+  "FireButton": "MouseLeft",
+  "KickKey": "Q",
+  "PrimaryKey": "1",
+  "SecondaryKey": "2"
 }

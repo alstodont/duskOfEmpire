@@ -87,8 +87,9 @@ public sealed class Game1 : Game
         _camera.LookAt(pose.Position);
         var mouse = Mouse.GetState();
         var aim = _camera.ScreenToWorld(new Vector2(mouse.X, mouse.Y), GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
-        _input.Sample(aim);
+        _input.Sample(aim, _prefs);
         _client.Host.Input = _input.Current;
+        _client.Host.BeginFrame();
 
         _accumulator += (float)gameTime.ElapsedGameTime.TotalSeconds;
         var fixedDt = 1f / _client.Host.TickRate;
@@ -116,18 +117,33 @@ public sealed class Game1 : Game
         }
 
         var pose = _client.Host.PlayerPose;
+        var arms = _client.Host.PlayerArms;
         _camera.LookAt(pose.Position);
         _renderer.Render(new RenderContext
         {
             PlayerPosition = pose.Position,
             PlayerFacingRadians = pose.FacingRadians,
+            PlayerAimRadians = pose.AimRadians,
             PlayerHalfM = _client.Host.Match.PlayerHalfM,
             RoofHideRadiusM = _client.Host.Match.RoofHideRadiusM,
             PeekRadiusM = _client.Host.Match.PeekRadiusM,
+            StanceRangeM = _client.Host.Match.StanceRangeM,
+            StanceHalfAngleDeg = _client.Host.Match.StanceHalfAngleDeg,
+            ShowShot = arms.ShowShot,
+            ShotTo = arms.ShotTo,
+            ShowKick = arms.ShowKick,
+            KickTo = arms.KickTo,
             Colliders = _client.Host.Colliders,
             Houses = _maps.File.Views,
         });
-        _overlay.Draw(gameTime, _client.Host.TickIndex, Version, _prefs, _client.Host.Match, () => _reloadPrefs = true);
+        _overlay.Draw(
+            gameTime,
+            _client.Host.TickIndex,
+            Version,
+            _prefs,
+            _client.Host.Match,
+            arms.Weapon == 0 ? "primary" : "secondary",
+            () => _reloadPrefs = true);
         base.Draw(gameTime);
     }
 

@@ -34,4 +34,12 @@ public sealed class GameConfig
     public float MoveSpeedMps { get; init; } = 6f;
     public float RoofHideRadiusM { get; init; } = 1.5f;
     public float PeekRadiusM { get; init; } = 4f;
+    public float TurnRateDegPerSec { get; init; } = 180f;
+    public float StanceHalfAngleDeg { get; init; } = 30f;
+    public float StanceRangeM { get; init; } = 4f;
+    public float KickRangeM { get; init; } = 1f;
+    public float KickContactM { get; init; } = 0.75f;
+    public float KickDamage { get; init; } = 1f;
+    public float PlayerMassKg { get; init; } = 80f;
+    public float CrateMassKg { get; init; } = 15f;
 }

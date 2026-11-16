@@ -23,14 +23,28 @@ public interface IRenderSystem
 
 public readonly struct InputFrame
 {
-    public InputFrame(Vector2 move, Vector2 aimWorld)
+    public InputFrame(
+        Vector2 move,
+        Vector2 aimWorld,
+        bool fire = false,
+        bool kick = false,
+        bool selectPrimary = false,
+        bool selectSecondary = false)
     {
         Move = move;
         AimWorld = aimWorld;
+        Fire = fire;
+        Kick = kick;
+        SelectPrimary = selectPrimary;
+        SelectSecondary = selectSecondary;
     }
 
     public Vector2 Move { get; }
     public Vector2 AimWorld { get; }
+    public bool Fire { get; }
+    public bool Kick { get; }
+    public bool SelectPrimary { get; }
+    public bool SelectSecondary { get; }
 }
 
 public interface IInputSource
@@ -41,6 +55,7 @@ public interface IInputSource
 public interface ICollisionWorld
 {
     Vector2 Move(Vector2 position, Vector2 halfExtents, Vector2 delta);
+    float Cast(Vector2 origin, Vector2 direction, float length);
 }
 
 public readonly struct SimContext
@@ -52,15 +67,26 @@ public readonly struct SimContext
     public ICollisionWorld Collision { get; init; }
     public float PlayerHalfM { get; init; }
     public float MoveSpeedMps { get; init; }
+    public float TurnRateDegPerSec { get; init; }
+    public float StanceHalfAngleDeg { get; init; }
+    public float StanceRangeM { get; init; }
+    public float KickContactM { get; init; }
 }
 
 public readonly struct RenderContext
 {
     public Vector2 PlayerPosition { get; init; }
     public float PlayerFacingRadians { get; init; }
+    public float PlayerAimRadians { get; init; }
     public float PlayerHalfM { get; init; }
     public float RoofHideRadiusM { get; init; }
     public float PeekRadiusM { get; init; }
+    public float StanceRangeM { get; init; }
+    public float StanceHalfAngleDeg { get; init; }
+    public bool ShowShot { get; init; }
+    public Vector2 ShotTo { get; init; }
+    public bool ShowKick { get; init; }
+    public Vector2 KickTo { get; init; }
     public IReadOnlyList<ICollider> Colliders { get; init; }
     public IReadOnlyList<HouseView> Houses { get; init; }
 }

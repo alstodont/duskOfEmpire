@@ -53,12 +53,20 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         var view = _camera.View(_device.Viewport.Width, _device.Viewport.Height);
         _primitives.Begin(view);
         DrawQuarter(ctx);
+        DrawSector(ctx);
         var half = new SimVec2(ctx.PlayerHalfM, ctx.PlayerHalfM);
         _primitives.DrawAabb(Aabb.FromCenter(ctx.PlayerPosition, half), new Color(196, 122, 58));
         var forward = new SimVec2(MathF.Cos(ctx.PlayerFacingRadians), MathF.Sin(ctx.PlayerFacingRadians));
         _primitives.DrawAabb(
             Aabb.FromCenter(ctx.PlayerPosition + forward * (ctx.PlayerHalfM + 0.15f), NoseHalf),
             new Color(240, 230, 210));
+        // shortcut: the aim vector has no length; 1.5 m is only long enough to see it lag the cursor
+        var aim = new SimVec2(MathF.Cos(ctx.PlayerAimRadians), MathF.Sin(ctx.PlayerAimRadians));
+        _primitives.DrawLine(ctx.PlayerPosition, ctx.PlayerPosition + aim * 1.5f, 0.04f, new Color(220, 200, 140));
+        if (ctx.ShowShot)
+            _primitives.DrawLine(ctx.PlayerPosition, ctx.ShotTo, 0.08f, new Color(255, 236, 160));
+        if (ctx.ShowKick)
+            _primitives.DrawLine(ctx.PlayerPosition, ctx.KickTo, 0.1f, new Color(140, 180, 220));
         _primitives.End();
 
         ClearTarget(_targets.MemoryMask);
@@ -74,6 +82,28 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         _primitives.Dispose();
         _targets.Dispose();
     }
+
+    private void DrawSector(in RenderContext ctx)
+    {
+        var half = ctx.StanceHalfAngleDeg * MathF.PI / 180f;
+        var left = ctx.PlayerFacingRadians + half;
+        var right = ctx.PlayerFacingRadians - half;
+        var color = new Color(186, 168, 120, 180);
+        _primitives.DrawLine(ctx.PlayerPosition, RayEnd(ctx.PlayerPosition, left, ctx.StanceRangeM), 0.05f, color);
+        _primitives.DrawLine(ctx.PlayerPosition, RayEnd(ctx.PlayerPosition, right, ctx.StanceRangeM), 0.05f, color);
+        var previous = RayEnd(ctx.PlayerPosition, right, ctx.StanceRangeM);
+        const int segments = 8;
+        for (var i = 1; i <= segments; i++)
+        {
+            var angle = right + (left - right) * i / segments;
+            var next = RayEnd(ctx.PlayerPosition, angle, ctx.StanceRangeM);
+            _primitives.DrawLine(previous, next, 0.05f, color);
+            previous = next;
+        }
+    }
+
+    private static SimVec2 RayEnd(SimVec2 origin, float radians, float range) =>
+        origin + new SimVec2(MathF.Cos(radians), MathF.Sin(radians)) * range;
 
     private void DrawQuarter(in RenderContext ctx)
     {

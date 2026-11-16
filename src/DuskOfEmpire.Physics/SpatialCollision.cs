@@ -25,6 +25,12 @@ public sealed class SpatialCollision : ICollisionWorld
         var free = world.Move(new Vector2(-2f, 0.5f), new Vector2(0.2f, 0.2f), new Vector2(0.5f, 0f));
         if (MathF.Abs(free.X - (-1.5f)) > 0.0001f || MathF.Abs(free.Y - 0.5f) > 0.0001f)
             throw new InvalidOperationException("spatial hash rejected a free move");
+        var hit = world.Cast(new Vector2(-1f, 0.5f), new Vector2(1f, 0f), 5f);
+        if (MathF.Abs(hit - 1f) > 0.0001f)
+            throw new InvalidOperationException("ray did not stop on the first wall");
+        var miss = world.Cast(new Vector2(-1f, 2f), new Vector2(1f, 0f), 5f);
+        if (MathF.Abs(miss - 5f) > 0.0001f)
+            throw new InvalidOperationException("ray stopped with no wall ahead");
     }
 
     public SpatialCollision(float cellSize) => _cell = cellSize;
@@ -57,6 +63,48 @@ public sealed class SpatialCollision : ICollisionWorld
     {
         position = Slide(position, halfExtents, new Vector2(delta.X, 0f));
         return Slide(position, halfExtents, new Vector2(0f, delta.Y));
+    }
+
+    public float Cast(Vector2 origin, Vector2 direction, float length)
+    {
+        if (length <= 0f)
+            return 0f;
+        var best = length;
+        foreach (var box in _boxes.Values)
+        {
+            if (RayHits(box, origin, direction, best, out var distance) && distance < best)
+                best = distance;
+        }
+
+        return best;
+    }
+
+    private static bool RayHits(Aabb box, Vector2 origin, Vector2 direction, float length, out float distance)
+    {
+        distance = 0f;
+        var near = 0f;
+        var far = length;
+        if (!Slab(origin.X, direction.X, box.Min.X, box.Max.X, ref near, ref far))
+            return false;
+        if (!Slab(origin.Y, direction.Y, box.Min.Y, box.Max.Y, ref near, ref far))
+            return false;
+        if (far < 0f || near > length)
+            return false;
+        distance = near < 0f ? 0f : near;
+        return true;
+    }
+
+    private static bool Slab(float origin, float direction, float min, float max, ref float near, ref float far)
+    {
+        if (MathF.Abs(direction) < 0.0000001f)
+            return origin >= min && origin <= max;
+        var a = (min - origin) / direction;
+        var b = (max - origin) / direction;
+        if (a > b)
+            (a, b) = (b, a);
+        near = MathF.Max(near, a);
+        far = MathF.Min(far, b);
+        return near <= far;
     }
 
     private Vector2 Slide(Vector2 position, Vector2 halfExtents, Vector2 delta)
