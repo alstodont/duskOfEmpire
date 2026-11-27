@@ -42,4 +42,7 @@ public sealed class GameConfig
     public float KickDamage { get; init; } = 1f;
     public float PlayerMassKg { get; init; } = 80f;
     public float CrateMassKg { get; init; } = 15f;
+    public float NearSightM { get; init; } = 0.5f;
+    public float PrimaryRangeM { get; init; } = 12f;
+    public float SecondaryRangeM { get; init; } = 6f;
 }

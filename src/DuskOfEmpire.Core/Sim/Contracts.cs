@@ -71,6 +71,8 @@ public readonly struct SimContext
     public float StanceHalfAngleDeg { get; init; }
     public float StanceRangeM { get; init; }
     public float KickContactM { get; init; }
+    public float PrimaryRangeM { get; init; }
+    public float SecondaryRangeM { get; init; }
 }
 
 public readonly struct RenderContext
@@ -81,6 +83,7 @@ public readonly struct RenderContext
     public float PlayerHalfM { get; init; }
     public float RoofHideRadiusM { get; init; }
     public float PeekRadiusM { get; init; }
+    public float NearSightM { get; init; }
     public float StanceRangeM { get; init; }
     public float StanceHalfAngleDeg { get; init; }
     public bool ShowShot { get; init; }

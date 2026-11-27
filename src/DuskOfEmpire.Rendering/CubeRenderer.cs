@@ -109,7 +109,7 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
     {
         foreach (var house in ctx.Houses)
         {
-            if (RoofHidden(house, ctx))
+            if (house.Contains(ctx.PlayerPosition))
                 DrawCells(house, FloorColor);
         }
 
@@ -118,17 +118,20 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
 
         foreach (var house in ctx.Houses)
         {
+            if (house.Contains(ctx.PlayerPosition))
+                continue;
             if (RoofHidden(house, ctx))
-                continue;
-            DrawCells(house, RoofColor);
-            if (!Peeking(house, ctx))
-                continue;
-            foreach (var opening in house.Openings)
             {
-                if (opening.Kind is "window" or "gap")
-                    _primitives.DrawAabb(opening.FloorStrip, FloorColor);
+                DrawOpenings(house, ctx, true);
+                continue;
             }
+
+            DrawCells(house, RoofColor);
+            if (Peeking(house, ctx))
+                DrawOpenings(house, ctx, false);
         }
+
+        DrawSight(ctx);
     }
 
     private static bool RoofHidden(HouseView house, in RenderContext ctx) =>
@@ -142,7 +145,103 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
             && distance <= ctx.PeekRadiusM;
     }
 
-    private void DrawCells(HouseView house, Color color)
+    private void DrawSight(in RenderContext ctx)
+    {
+        var radius = ctx.NearSightM;
+        if (radius <= 0f)
+            return;
+        const float step = 0.25f;
+        var origin = ctx.PlayerPosition;
+        var ground = new Color(42, 40, 46);
+        for (var y = origin.Y - radius; y < origin.Y + radius; y += step)
+        {
+            for (var x = origin.X - radius; x < origin.X + radius; x += step)
+            {
+                var center = new SimVec2(x + step * 0.5f, y + step * 0.5f);
+                if (SimVec2.Distance(center, origin) > radius || WallBlocks(ctx, origin, center))
+                    continue;
+                var inside = false;
+                foreach (var house in ctx.Houses)
+                {
+                    if (!house.Contains(center))
+                        continue;
+                    inside = true;
+                    break;
+                }
+
+                _primitives.DrawAabb(
+                    new Aabb(new SimVec2(x, y), new SimVec2(x + step, y + step)),
+                    inside ? FloorColor : ground);
+            }
+        }
+    }
+
+    private void DrawOpenings(HouseView house, in RenderContext ctx, bool includeDoor)
+    {
+        foreach (var opening in house.Openings)
+        {
+            if (opening.Kind == "door" && !includeDoor)
+                continue;
+            if (opening.Kind is not ("window" or "gap" or "door"))
+                continue;
+            if (DistanceToAabb(ctx.PlayerPosition, opening.FloorStrip) > ctx.PeekRadiusM)
+                continue;
+            _primitives.DrawAabb(opening.FloorStrip, FloorColor);
+        }
+    }
+
+    private static bool WallBlocks(in RenderContext ctx, SimVec2 from, SimVec2 to)
+    {
+        var delta = to - from;
+        var length = delta.Length();
+        if (length < 0.0001f)
+            return false;
+        var direction = delta / length;
+        foreach (var collider in ctx.Colliders)
+        {
+            if (RayHits(collider.Bounds, from, direction, length))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool RayHits(Aabb box, SimVec2 origin, SimVec2 direction, float length)
+    {
+        var near = 0f;
+        var far = length;
+        if (!Slab(origin.X, direction.X, box.Min.X, box.Max.X, ref near, ref far))
+            return false;
+        if (!Slab(origin.Y, direction.Y, box.Min.Y, box.Max.Y, ref near, ref far))
+            return false;
+        return far >= 0f && near < length;
+    }
+
+    private static bool Slab(float origin, float direction, float min, float max, ref float near, ref float far)
+    {
+        if (MathF.Abs(direction) < 0.0000001f)
+            return origin >= min && origin <= max;
+        var a = (min - origin) / direction;
+        var b = (max - origin) / direction;
+        if (a > b)
+            (a, b) = (b, a);
+        near = MathF.Max(near, a);
+        far = MathF.Min(far, b);
+        return near <= far;
+    }
+
+    private static float DistanceToAabb(SimVec2 point, Aabb box)
+    {
+        var closest = new SimVec2(
+            global::System.Math.Clamp(point.X, box.Min.X, box.Max.X),
+            global::System.Math.Clamp(point.Y, box.Min.Y, box.Max.Y));
+        return SimVec2.Distance(point, closest);
+    }
+
+    private void DrawCells(HouseView house, Color color) =>
+        VisitCells(house, cell => _primitives.DrawAabb(cell, color));
+
+    private void VisitCells(HouseView house, Action<Aabb> draw)
     {
         if (house.Contour.Length == 0 || house.CellSizeM <= 0f)
             return;
@@ -166,9 +265,7 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
                 var center = new SimVec2((x + 0.5f) * cell, (y + 0.5f) * cell);
                 if (!house.Contains(center))
                     continue;
-                _primitives.DrawAabb(
-                    new Aabb(new SimVec2(x * cell, y * cell), new SimVec2((x + 1) * cell, (y + 1) * cell)),
-                    color);
+                draw(new Aabb(new SimVec2(x * cell, y * cell), new SimVec2((x + 1) * cell, (y + 1) * cell)));
             }
         }
     }

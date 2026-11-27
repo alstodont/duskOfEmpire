@@ -20,6 +20,9 @@ public interface IMatchConfig
     float KickDamage { get; }
     float PlayerMassKg { get; }
     float CrateMassKg { get; }
+    float NearSightM { get; }
+    float PrimaryRangeM { get; }
+    float SecondaryRangeM { get; }
 }
 
 public sealed class MatchConfig : IMatchConfig
@@ -44,4 +47,7 @@ public sealed class MatchConfig : IMatchConfig
     public float KickDamage => Snapshot.KickDamage;
     public float PlayerMassKg => Snapshot.PlayerMassKg;
     public float CrateMassKg => Snapshot.CrateMassKg;
+    public float NearSightM => Snapshot.NearSightM;
+    public float PrimaryRangeM => Snapshot.PrimaryRangeM;
+    public float SecondaryRangeM => Snapshot.SecondaryRangeM;
 }

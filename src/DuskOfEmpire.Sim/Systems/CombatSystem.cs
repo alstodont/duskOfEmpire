@@ -15,10 +15,15 @@ public sealed class CombatSystem : ISimSystem
         if (cursor.LengthSquared() > 0.000001f)
         {
             var desired = MathF.Atan2(cursor.Y, cursor.X);
-            var aimStep = ctx.TurnRateDegPerSec * 0.9f * (MathF.PI / 180f) * ctx.FixedDt;
-            var viewStep = ctx.TurnRateDegPerSec * (MathF.PI / 180f) * ctx.FixedDt;
-            pose.AimRadians = CombatRules.Approach(pose.AimRadians, desired, aimStep);
-            pose.FacingRadians = CombatRules.Approach(pose.FacingRadians, pose.AimRadians, viewStep);
+            pose.FacingRadians = desired;
+            var aimStep = ctx.TurnRateDegPerSec * (MathF.PI / 180f) * ctx.FixedDt;
+            pose.AimRadians = CombatRules.Approach(pose.AimRadians, pose.FacingRadians, aimStep);
+        }
+
+        if (arms.ShotLife > 0f)
+        {
+            arms.ShotLife = MathF.Max(0f, arms.ShotLife - ctx.FixedDt);
+            arms.ShowShot = arms.ShotLife > 0f;
         }
 
         if (ctx.Input.SelectPrimary)
@@ -26,7 +31,7 @@ public sealed class CombatSystem : ISimSystem
         if (ctx.Input.SelectSecondary)
             arms.Weapon = 1;
 
-        var direction = new Vector2(MathF.Cos(pose.FacingRadians), MathF.Sin(pose.FacingRadians));
+        var direction = new Vector2(MathF.Cos(pose.AimRadians), MathF.Sin(pose.AimRadians));
         if (ctx.Input.Fire)
             TryShot(ctx, pose, ref arms, direction);
         if (ctx.Input.Kick)
@@ -35,12 +40,11 @@ public sealed class CombatSystem : ISimSystem
 
     private static void TryShot(in SimContext ctx, Pose pose, ref Arms arms, Vector2 direction)
     {
-        var distance = ctx.Collision.Cast(pose.Position, direction, ctx.StanceRangeM);
-        var end = pose.Position + direction * distance;
-        if (!CombatRules.InSector(pose.FacingRadians, pose.Position, end, ctx.StanceHalfAngleDeg))
-            return;
+        var range = arms.Weapon == 0 ? ctx.PrimaryRangeM : ctx.SecondaryRangeM;
+        // shortcut: tracer stays 0.2 s so the full range can be seen; no named duration yet
+        arms.ShotLife = 0.2f;
         arms.ShowShot = true;
-        arms.ShotTo = end;
+        arms.ShotTo = pose.Position + direction * range;
     }
 
     private static void TryKick(in SimContext ctx, Pose pose, ref Arms arms, Vector2 direction)

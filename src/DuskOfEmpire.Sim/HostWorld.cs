@@ -43,7 +43,6 @@ public sealed class HostWorld : ISimClock, IDisposable
     public void BeginFrame()
     {
         ref var arms = ref _world.Get<Arms>(_player);
-        arms.ShowShot = false;
         arms.ShowKick = false;
     }
 
@@ -62,6 +61,8 @@ public sealed class HostWorld : ISimClock, IDisposable
             StanceHalfAngleDeg = Match.StanceHalfAngleDeg,
             StanceRangeM = Match.StanceRangeM,
             KickContactM = Match.KickContactM,
+            PrimaryRangeM = Match.PrimaryRangeM,
+            SecondaryRangeM = Match.SecondaryRangeM,
         };
         foreach (var system in _systems)
             system.Update(in ctx);

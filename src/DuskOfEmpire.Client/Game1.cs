@@ -127,6 +127,7 @@ public sealed class Game1 : Game
             PlayerHalfM = _client.Host.Match.PlayerHalfM,
             RoofHideRadiusM = _client.Host.Match.RoofHideRadiusM,
             PeekRadiusM = _client.Host.Match.PeekRadiusM,
+            NearSightM = _client.Host.Match.NearSightM,
             StanceRangeM = _client.Host.Match.StanceRangeM,
             StanceHalfAngleDeg = _client.Host.Match.StanceHalfAngleDeg,
             ShowShot = arms.ShowShot,
