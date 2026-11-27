@@ -35,7 +35,7 @@ description: "Снимок config.json в памяти после загрузк
 
 ^glossary-def-Memory
 
-Границы стадий в секундах задаёт [[CONCEPT#4. Восприятие и память (LOCKED)]]: 0–15, 15–30, 30–45, 45–55, 55–60. Модификатор класса ±20 секунд.
+Границы стадий в секундах задаёт [[CONCEPT#4. Восприятие и память (LOCKED)]]: 0–15, 15–30, 30–45, 45–55, 55–60. Модификатор класса ±20 секунд. Phase 0 имена полей не задаёт. Фаза 3 кладёт в секцию [[MemoryClearSec#Определение|MemoryClearSec]], [[MemoryLightSec#Определение|MemoryLightSec]], [[MemoryStrongSec#Определение|MemoryStrongSec]], [[MemorySilhouetteSec#Определение|MemorySilhouetteSec]] и [[MemoryClassShiftSec#Определение|MemoryClassShiftSec]].
 
 > [!note] Pvpve
 > Секция снимка с правилами режима PvPvE. Имена полей внутри секции Phase 0 не задаёт.
