@@ -26,7 +26,10 @@ public sealed class DebugOverlay
         MemorySection memory,
         string weapon,
         Action reloadClientPrefs,
-        Action placePhantom)
+        Action placePhantom,
+        Action placeZombie,
+        Action placeWomb,
+        Action placeHerder)
     {
         _imgui.BeforeLayout(_game, time);
         ImGui.Begin("duskOfEmpire");
@@ -49,6 +52,12 @@ public sealed class DebugOverlay
             reloadClientPrefs();
         if (ImGui.Button("place phantom"))
             placePhantom();
+        if (ImGui.Button("place zombie"))
+            placeZombie();
+        if (ImGui.Button("place womb"))
+            placeWomb();
+        if (ImGui.Button("place herder"))
+            placeHerder();
         ImGui.End();
         _imgui.AfterLayout();
     }

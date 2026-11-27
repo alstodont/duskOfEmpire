@@ -149,6 +149,7 @@ public sealed class Game1 : Game
             Houses = _maps.File.Views,
             Memory = _memory,
             MapCellM = _maps.File.CellSizeM,
+            Bodies = _client.Host.Bodies,
         });
         _overlay.Draw(
             gameTime,
@@ -159,7 +160,10 @@ public sealed class Game1 : Game
             _client.Host.Match.Snapshot.Memory,
             arms.Weapon == 0 ? "primary" : "secondary",
             () => _reloadPrefs = true,
-            () => _memory.PlacePhantom());
+            () => _memory.PlacePhantom(),
+            () => _client.Host.PlaceZombie(),
+            () => _client.Host.PlaceWomb(),
+            () => _client.Host.PlaceHerder());
         base.Draw(gameTime);
     }
 

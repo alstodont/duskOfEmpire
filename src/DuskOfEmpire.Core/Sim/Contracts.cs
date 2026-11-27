@@ -1,5 +1,6 @@
 using System.Numerics;
 using Arch.Core;
+using DuskOfEmpire.Core.Ecs;
 using DuskOfEmpire.Core.Map;
 
 namespace DuskOfEmpire.Core.Sim;
@@ -74,6 +75,7 @@ public interface ICollisionWorld
 public readonly struct SimContext
 {
     public float FixedDt { get; init; }
+    public float TickRate { get; init; }
     public InputFrame Input { get; init; }
     public World World { get; init; }
     public Entity Player { get; init; }
@@ -107,4 +109,5 @@ public readonly struct RenderContext
     public IReadOnlyList<HouseView> Houses { get; init; }
     public IClientMemory Memory { get; init; }
     public float MapCellM { get; init; }
+    public IReadOnlyList<NpcView> Bodies { get; init; }
 }

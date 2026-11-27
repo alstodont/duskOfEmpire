@@ -7,6 +7,9 @@ namespace DuskOfEmpire.Sim.Systems;
 
 public sealed class CombatSystem : ISimSystem
 {
+    private readonly QueryDescription _npcs = new QueryDescription().WithAll<Npc, Pose>();
+    private readonly List<Entity> _dead = new();
+
     public void Update(in SimContext ctx)
     {
         ref var pose = ref ctx.World.Get<Pose>(ctx.Player);
@@ -32,19 +35,71 @@ public sealed class CombatSystem : ISimSystem
             arms.Weapon = 1;
 
         var direction = new Vector2(MathF.Cos(pose.AimRadians), MathF.Sin(pose.AimRadians));
-        if (ctx.Input.Fire)
-            TryShot(ctx, pose, ref arms, direction);
+        if (ctx.Input.Fire && !arms.ShotFlying && CombatRules.InSector(pose.FacingRadians, pose.Position, pose.Position + direction, ctx.StanceHalfAngleDeg))
+        {
+            arms.ShotFlying = true;
+            arms.ShotFrom = pose.Position;
+            arms.ShotDir = direction;
+            arms.ShotTraveled = 0f;
+        }
+
+        if (arms.ShotFlying)
+            AdvanceShot(ctx, pose, ref arms);
         if (ctx.Input.Kick)
             TryKick(ctx, pose, ref arms, direction);
     }
 
-    private static void TryShot(in SimContext ctx, Pose pose, ref Arms arms, Vector2 direction)
+    private void AdvanceShot(in SimContext ctx, Pose pose, ref Arms arms)
     {
-        var range = arms.Weapon == 0 ? ctx.PrimaryRangeM : ctx.SecondaryRangeM;
-        // shortcut: tracer stays 0.2 s so the full range can be seen; no named duration yet
-        arms.ShotLife = 0.2f;
+        if (!CombatRules.InSector(pose.FacingRadians, pose.Position, pose.Position + arms.ShotDir, ctx.StanceHalfAngleDeg))
+        {
+            arms.ShotFlying = false;
+            return;
+        }
+
+        var remain = ctx.StanceRangeM - arms.ShotTraveled;
+        var step = MathF.Min(NpcRules.RayStep(ctx.StanceRangeM, ctx.TickRate, ctx.FixedDt), remain);
+        if (step <= 0.0001f)
+        {
+            arms.ShotFlying = false;
+            return;
+        }
+
+        var start = arms.ShotFrom + arms.ShotDir * arms.ShotTraveled;
+        var world = ctx.World;
+        var best = ctx.Collision.Cast(start, arms.ShotDir, step);
+        Entity struck = default;
+        var struckAny = false;
+        var direction = arms.ShotDir;
+        world.Query(in _npcs, (Entity entity, ref Npc npc, ref Pose body) =>
+        {
+            if (!NpcRules.BodyDistance(start, direction, best, body.Position, NpcRules.Half(npc.Kind), out var distance))
+                return;
+            best = distance;
+            struck = entity;
+            struckAny = true;
+        });
+
+        arms.ShotTraveled += best;
+        arms.ShotTo = arms.ShotFrom + arms.ShotDir * arms.ShotTraveled;
         arms.ShowShot = true;
-        arms.ShotTo = pose.Position + direction * range;
+        arms.ShotLife = 0.2f;
+        if (struckAny)
+        {
+            ref var npc = ref world.Get<Npc>(struck);
+            npc.Health = NpcRules.AfterRay(npc.Health);
+            if (npc.Health == 0)
+                _dead.Add(struck);
+            arms.ShotFlying = false;
+        }
+        else if (best < step - 0.0001f || arms.ShotTraveled >= ctx.StanceRangeM - 0.0001f)
+        {
+            arms.ShotFlying = false;
+        }
+
+        for (var i = 0; i < _dead.Count; i++)
+            world.Destroy(_dead[i]);
+        _dead.Clear();
     }
 
     private static void TryKick(in SimContext ctx, Pose pose, ref Arms arms, Vector2 direction)

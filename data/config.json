@@ -7,8 +7,16 @@
     "MemoryClassShiftSec": 20
   },
   "Pvpve": {},
-  "Womb": {},
-  "Herder": {},
+  "Womb": {
+    "PeriodSec": 20,
+    "Litter": 3,
+    "CapFull": 20,
+    "CapHurt": 50
+  },
+  "Herder": {
+    "FirstSec": 30,
+    "RepeatSec": 60
+  },
   "Item": {},
   "Slots": {},
   "Loot": {

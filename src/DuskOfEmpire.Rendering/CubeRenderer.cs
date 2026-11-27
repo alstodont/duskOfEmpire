@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using SimVec2 = System.Numerics.Vector2;
 using Microsoft.Xna.Framework.Graphics;
+using DuskOfEmpire.Core.Ecs;
 using DuskOfEmpire.Core.Map;
 using DuskOfEmpire.Core.Math;
 using DuskOfEmpire.Core.Sim;
@@ -74,6 +75,7 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
     {
         DrawGrid(ctx);
         DrawSector(ctx);
+        DrawBodies(ctx);
         var half = new SimVec2(ctx.PlayerHalfM, ctx.PlayerHalfM);
         _primitives.DrawAabb(Aabb.FromCenter(ctx.PlayerPosition, half), new Color(196, 122, 58));
         var forward = new SimVec2(MathF.Cos(ctx.PlayerFacingRadians), MathF.Sin(ctx.PlayerFacingRadians));
@@ -88,6 +90,31 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         if (ctx.ShowKick)
             _primitives.DrawLine(ctx.PlayerPosition, ctx.KickTo, 0.1f, new Color(140, 180, 220));
     }
+
+    private void DrawBodies(in RenderContext ctx)
+    {
+        var bodies = ctx.Bodies;
+        for (var i = 0; i < bodies.Count; i++)
+        {
+            var body = bodies[i];
+            var stage = ctx.Memory.StageAt(body.Position);
+            if (stage == MemoryRules.Gone)
+                continue;
+            var color = ApplyStage(ColorOf(body.Kind), stage);
+            var half = new SimVec2(body.Half, body.Half);
+            _primitives.DrawAabb(Aabb.FromCenter(body.Position, half), color);
+            var forward = new SimVec2(MathF.Cos(body.FacingRadians), MathF.Sin(body.FacingRadians));
+            _primitives.DrawAabb(Aabb.FromCenter(body.Position + forward * (body.Half + 0.12f), NoseHalf), color);
+        }
+    }
+
+    private static Color ColorOf(NpcKind kind) => kind switch
+    {
+        NpcKind.Womb => new Color(150, 72, 96),
+        NpcKind.Crab => new Color(190, 70, 48),
+        NpcKind.Herder => new Color(196, 164, 72),
+        _ => new Color(96, 128, 78),
+    };
 
     private void DrawPhantom(in RenderContext ctx, bool mask)
     {

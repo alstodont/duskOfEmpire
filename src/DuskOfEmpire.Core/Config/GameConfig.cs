@@ -11,9 +11,19 @@ public sealed class MemorySection
 
 public sealed class PvpveSection;
 
-public sealed class WombSection;
+public sealed class WombSection
+{
+    public float PeriodSec { get; set; } = 20f;
+    public int Litter { get; set; } = 3;
+    public int CapFull { get; set; } = 20;
+    public int CapHurt { get; set; } = 50;
+}
 
-public sealed class HerderSection;
+public sealed class HerderSection
+{
+    public float FirstSec { get; set; } = 30f;
+    public float RepeatSec { get; set; } = 60f;
+}
 
 public sealed class ItemSection;
 
