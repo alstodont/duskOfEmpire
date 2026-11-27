@@ -25,6 +25,9 @@ public sealed class SpatialCollision : ICollisionWorld
         var free = world.Move(new Vector2(-2f, 0.5f), new Vector2(0.2f, 0.2f), new Vector2(0.5f, 0f));
         if (MathF.Abs(free.X - (-1.5f)) > 0.0001f || MathF.Abs(free.Y - 0.5f) > 0.0001f)
             throw new InvalidOperationException("spatial hash rejected a free move");
+        var along = world.Move(new Vector2(0.5f, -0.399f), new Vector2(0.4f, 0.4f), new Vector2(0.3f, 0f));
+        if (MathF.Abs(along.X - 0.8f) > 0.0001f || MathF.Abs(along.Y - (-0.399f)) > 0.0001f)
+            throw new InvalidOperationException("a graze against a wall blocked the slide");
         var hit = world.Cast(new Vector2(-1f, 0.5f), new Vector2(1f, 0f), 5f);
         if (MathF.Abs(hit - 1f) > 0.0001f)
             throw new InvalidOperationException("ray did not stop on the first wall");
@@ -132,6 +135,9 @@ public sealed class SpatialCollision : ICollisionWorld
             var wallCrossMin = alongX ? wall.Min.Y : wall.Min.X;
             var wallCrossMax = alongX ? wall.Max.Y : wall.Max.X;
             if (wallCrossMax <= crossMin || wallCrossMin >= crossMax)
+                continue;
+            var overlap = MathF.Min(crossMax, wallCrossMax) - MathF.Max(crossMin, wallCrossMin);
+            if (overlap <= 0.02f)
                 continue;
 
             var face = alongX

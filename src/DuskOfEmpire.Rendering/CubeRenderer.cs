@@ -52,32 +52,16 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         if (ctx.Memory is null)
             throw new InvalidOperationException("client memory is missing");
 
+        // shortcut: memory.fx was replacing the skeleton with the clear color, so stages are applied on the quads
         var view = _camera.View(_device.Viewport.Width, _device.Viewport.Height);
-        _device.SetRenderTarget(_targets.Scene);
+        ClearTarget(_targets.Scene);
+        ClearTarget(_targets.MemoryMask);
+        ClearTarget(_targets.Light);
+        _device.SetRenderTarget(_targets.MemoryView);
         _device.Clear(Background);
         _primitives.Begin(view);
         DrawQuarter(ctx, false);
         DrawPhantom(ctx, false);
-        _primitives.End();
-
-        _device.SetRenderTarget(_targets.MemoryMask);
-        _device.Clear(Color.Black);
-        _primitives.Begin(view);
-        DrawQuarter(ctx, true);
-        DrawPhantom(ctx, true);
-        _primitives.End();
-
-        ClearTarget(_targets.Light);
-
-        var mask = _memory.Parameters["MaskTexture"] ?? throw new InvalidOperationException("memory.fx has no MaskTexture");
-        var pixel = _memory.Parameters["PixelSize"] ?? throw new InvalidOperationException("memory.fx has no PixelSize");
-        mask.SetValue(_targets.MemoryMask);
-        pixel.SetValue(new Vector2(1f / _targets.Scene.Width, 1f / _targets.Scene.Height));
-        _device.SetRenderTarget(_targets.MemoryView);
-        _device.Clear(Background);
-        _primitives.DrawFullscreen(_targets.Scene, _memory);
-
-        _primitives.Begin(view);
         DrawSharp(ctx);
         _primitives.End();
 
@@ -88,6 +72,7 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
 
     private void DrawSharp(in RenderContext ctx)
     {
+        DrawGrid(ctx);
         DrawSector(ctx);
         var half = new SimVec2(ctx.PlayerHalfM, ctx.PlayerHalfM);
         _primitives.DrawAabb(Aabb.FromCenter(ctx.PlayerPosition, half), new Color(196, 122, 58));
@@ -130,28 +115,63 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         var playerY = (int)MathF.Floor(ctx.PlayerPosition.Y / ctx.MapCellM);
         var paperMin = new SimVec2(16f, _device.Viewport.Height - 132f);
         var paperMax = paperMin + new SimVec2(116f, 116f);
+        var memory = ctx.Memory;
+        var mapCell = ctx.MapCellM;
         _primitives.Begin(Matrix.Identity);
         _primitives.DrawAabb(new Aabb(paperMin, paperMax), new Color(186, 168, 132));
-        foreach (var mark in marks)
+        foreach (var house in ctx.Houses)
         {
-            var dx = mark.X - playerX;
-            var dy = mark.Y - playerY;
-            // shortcut: marks outside this paper stay stored and show again when the player comes back
-            if (dx < -5 || dx > 5 || dy < -5 || dy > 5)
-                continue;
-            var jitter = ((mark.X * 13) ^ (mark.Y * 7)) & 3;
-            var sx = paperMin.X + 54f + dx * 10f + (jitter - 1);
-            var sy = paperMax.Y - 54f - dy * 10f + ((jitter & 1) == 0 ? -1f : 1f);
-            _primitives.DrawAabb(new Aabb(new SimVec2(sx, sy), new SimVec2(sx + 7f, sy + 5f)), new Color(42, 36, 30));
+            VisitCells(house, cell =>
+            {
+                var center = (cell.Min + cell.Max) * 0.5f;
+                if (memory.StageAt(center) == MemoryRules.Gone)
+                    return;
+                PlotMark(paperMin, paperMax, playerX, playerY, (int)MathF.Floor(center.X / mapCell), (int)MathF.Floor(center.Y / mapCell));
+            });
         }
 
+        foreach (var mark in marks)
+            PlotMark(paperMin, paperMax, playerX, playerY, mark.X, mark.Y);
         _primitives.End();
+    }
+
+    private void PlotMark(SimVec2 paperMin, SimVec2 paperMax, int playerX, int playerY, int x, int y)
+    {
+        var dx = x - playerX;
+        var dy = y - playerY;
+        // shortcut: marks outside this paper stay stored and show again when the player comes back
+        if (dx < -5 || dx > 5 || dy < -5 || dy > 5)
+            return;
+        var jitter = ((x * 13) ^ (y * 7)) & 3;
+        var sx = paperMin.X + 54f + dx * 10f + (jitter - 1);
+        var sy = paperMax.Y - 54f - dy * 10f + ((jitter & 1) == 0 ? -1f : 1f);
+        _primitives.DrawAabb(new Aabb(new SimVec2(sx, sy), new SimVec2(sx + 7f, sy + 5f)), new Color(42, 36, 30));
     }
 
     public void Dispose()
     {
         _primitives.Dispose();
         _targets.Dispose();
+    }
+
+    private void DrawGrid(in RenderContext ctx)
+    {
+        var width = _device.Viewport.Width;
+        var height = _device.Viewport.Height;
+        var pixelsPerUnit = MathF.Min(width, height) / _camera.ViewSpanM;
+        var halfW = width * 0.5f / pixelsPerUnit + 1f;
+        var halfH = height * 0.5f / pixelsPerUnit + 1f;
+        var origin = ctx.PlayerPosition;
+        var x0 = (int)MathF.Floor(origin.X - halfW);
+        var x1 = (int)MathF.Ceiling(origin.X + halfW);
+        var y0 = (int)MathF.Floor(origin.Y - halfH);
+        var y1 = (int)MathF.Ceiling(origin.Y + halfH);
+        var minor = new Color(118, 126, 108);
+        var major = new Color(186, 176, 132);
+        for (var x = x0; x <= x1; x++)
+            _primitives.DrawLine(new SimVec2(x, y0), new SimVec2(x, y1), x % 4 == 0 ? 0.035f : 0.02f, x % 4 == 0 ? major : minor);
+        for (var y = y0; y <= y1; y++)
+            _primitives.DrawLine(new SimVec2(x0, y), new SimVec2(x1, y), y % 4 == 0 ? 0.035f : 0.02f, y % 4 == 0 ? major : minor);
     }
 
     private void DrawSector(in RenderContext ctx)
@@ -272,12 +292,6 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
 
     private void Paint(Aabb box, Color color, bool mask, in RenderContext ctx)
     {
-        if (!mask)
-        {
-            _primitives.DrawAabb(box, color);
-            return;
-        }
-
         var step = MemoryRules.CellM;
         var x0 = MathF.Floor(box.Min.X / step) * step;
         var y0 = MathF.Floor(box.Min.Y / step) * step;
@@ -290,10 +304,27 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
                 if (max.X <= min.X || max.Y <= min.Y)
                     continue;
                 var center = (min + max) * 0.5f;
-                _primitives.DrawAabb(new Aabb(min, max), StageTint(ctx.Memory.StageAt(center)));
+                var stage = ctx.Memory.StageAt(center);
+                if (mask)
+                {
+                    _primitives.DrawAabb(new Aabb(min, max), StageTint(stage));
+                    continue;
+                }
+
+                if (stage == MemoryRules.Gone)
+                    continue;
+                _primitives.DrawAabb(new Aabb(min, max), ApplyStage(color, stage));
             }
         }
     }
+
+    private static Color ApplyStage(Color color, int stage) => stage switch
+    {
+        MemoryRules.Light => Color.Lerp(color, new Color(150, 148, 140), 0.45f),
+        MemoryRules.Strong => Color.Lerp(color, new Color(90, 88, 84), 0.75f),
+        MemoryRules.Silhouette => new Color(48, 46, 44),
+        _ => color,
+    };
 
     private static Color StageTint(int stage) => stage switch
     {

@@ -49,7 +49,11 @@ VSOut VS(VSIn input)
     VSOut output = (VSOut)0;
     output.Position = mul(input.Position, MatrixTransform);
     output.Color = input.Color;
+#if OPENGL
+    output.Tex = float2(input.Tex.x, 1.0 - input.Tex.y);
+#else
     output.Tex = input.Tex;
+#endif
     return output;
 }
 
