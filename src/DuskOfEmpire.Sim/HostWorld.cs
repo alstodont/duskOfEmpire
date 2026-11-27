@@ -20,18 +20,20 @@ public sealed class HostWorld : ISimClock, IDisposable
     private readonly List<NpcView> _bodies = new();
     private readonly QueryDescription _bodiesQuery = new QueryDescription().WithAll<Npc, Pose>();
     private readonly ISimSystem[] _systems;
-    private Entity _zombie;
-    private Entity _womb;
-    private Entity _herder;
+    private readonly Entity[] _slot = new Entity[11];
     private bool _disposed;
 
     public HostWorld(IMatchConfig match, MapData map)
     {
         Match = match;
         _world = World.Create();
-        _player = _world.Create(Component<Pose>.ComponentType, Component<Arms>.ComponentType);
+        _player = _world.Create(
+            Component<Pose>.ComponentType,
+            Component<Arms>.ComponentType,
+            Component<Vital>.ComponentType);
         _player.Set(new Pose { Position = map.Spawn });
         _player.Set(new Arms());
+        _player.Set(new Vital { Health = NpcRules.PlayerHealth });
         _collision = new SpatialCollision(4f);
         foreach (var collider in map.Colliders)
             AddSolid(collider.Bounds);
@@ -46,6 +48,7 @@ public sealed class HostWorld : ISimClock, IDisposable
     public IReadOnlyList<NpcView> Bodies => _bodies;
     public Pose PlayerPose => _world.Get<Pose>(_player);
     public Arms PlayerArms => _world.Get<Arms>(_player);
+    public Vital PlayerVital => _world.Get<Vital>(_player);
 
     public void BeginFrame()
     {
@@ -87,11 +90,27 @@ public sealed class HostWorld : ISimClock, IDisposable
         World.Destroy(_world);
     }
 
-    public void PlaceZombie() => Place(NpcKind.Zombie, 0f, ref _zombie);
+    public void Place(NpcKind kind)
+    {
+        var index = (int)kind;
+        if ((uint)index >= (uint)_slot.Length)
+            return;
+        Place(kind, Side(kind), ref _slot[index]);
+    }
 
-    public void PlaceWomb() => Place(NpcKind.Womb, 2f, ref _womb);
-
-    public void PlaceHerder() => Place(NpcKind.Herder, -2f, ref _herder);
+    private static float Side(NpcKind kind) => kind switch
+    {
+        NpcKind.Womb => 2f,
+        NpcKind.Herder => -2f,
+        NpcKind.Wailer => 3.4f,
+        NpcKind.RoamingWailer => -3.4f,
+        NpcKind.Barrel => 4.8f,
+        NpcKind.Beast => -4.8f,
+        NpcKind.Modest => 6.2f,
+        NpcKind.Stalker => -6.2f,
+        NpcKind.Hunter => 7.6f,
+        _ => 0f,
+    };
 
     private void Place(NpcKind kind, float side, ref Entity slot)
     {

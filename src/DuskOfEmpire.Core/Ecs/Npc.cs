@@ -9,6 +9,13 @@ public enum NpcKind : byte
     Womb,
     Crab,
     Herder,
+    Wailer,
+    RoamingWailer,
+    Barrel,
+    Beast,
+    Modest,
+    Stalker,
+    Hunter,
 }
 
 public struct Npc
@@ -18,6 +25,12 @@ public struct Npc
     public float Clock;
     public int Brought;
     public Entity Owner;
+    public bool Held;
+    public bool ShotFlying;
+    public float ShotTraveled;
+    public Vector2 ShotFrom;
+    public Vector2 ShotDir;
+    public float ShotWait;
 }
 
 public readonly record struct NpcView(NpcKind Kind, Vector2 Position, float FacingRadians, float Half);

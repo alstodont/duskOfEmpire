@@ -2,6 +2,7 @@ using ImGuiNET;
 using Microsoft.Xna.Framework;
 using Monogame.Imgui.Renderer;
 using DuskOfEmpire.Core.Config;
+using DuskOfEmpire.Core.Ecs;
 
 namespace DuskOfEmpire.Debug;
 
@@ -25,11 +26,10 @@ public sealed class DebugOverlay
         IMatchConfig match,
         MemorySection memory,
         string weapon,
+        int health,
         Action reloadClientPrefs,
         Action placePhantom,
-        Action placeZombie,
-        Action placeWomb,
-        Action placeHerder)
+        Action<NpcKind> place)
     {
         _imgui.BeforeLayout(_game, time);
         ImGui.Begin("duskOfEmpire");
@@ -37,6 +37,7 @@ public sealed class DebugOverlay
         ImGui.Text($"version {version}");
         ImGui.Text($"tick {tick} @ 30 Hz");
         ImGui.Text($"weapon {weapon}");
+        ImGui.Text($"hp {health}");
         ImGui.Text($"friendly fire {match.FriendlyFirePct}%");
         ImGui.Text($"volume {prefs.Volume:0.00}");
         ImGui.Text($"mouse {prefs.MouseSensitivity:0.00}");
@@ -53,11 +54,25 @@ public sealed class DebugOverlay
         if (ImGui.Button("place phantom"))
             placePhantom();
         if (ImGui.Button("place zombie"))
-            placeZombie();
+            place(NpcKind.Zombie);
         if (ImGui.Button("place womb"))
-            placeWomb();
+            place(NpcKind.Womb);
         if (ImGui.Button("place herder"))
-            placeHerder();
+            place(NpcKind.Herder);
+        if (ImGui.Button("place wailer"))
+            place(NpcKind.Wailer);
+        if (ImGui.Button("place roaming wailer"))
+            place(NpcKind.RoamingWailer);
+        if (ImGui.Button("place barrel"))
+            place(NpcKind.Barrel);
+        if (ImGui.Button("place beast"))
+            place(NpcKind.Beast);
+        if (ImGui.Button("place modest"))
+            place(NpcKind.Modest);
+        if (ImGui.Button("place stalker"))
+            place(NpcKind.Stalker);
+        if (ImGui.Button("place hunter"))
+            place(NpcKind.Hunter);
         ImGui.End();
         _imgui.AfterLayout();
     }

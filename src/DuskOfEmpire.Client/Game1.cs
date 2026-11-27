@@ -121,6 +121,7 @@ public sealed class Game1 : Game
 
         var pose = _client.Host.PlayerPose;
         var arms = _client.Host.PlayerArms;
+        var vital = _client.Host.PlayerVital;
         _camera.LookAt(pose.Position);
         _memory.Advance(
             (float)gameTime.ElapsedGameTime.TotalSeconds,
@@ -150,6 +151,7 @@ public sealed class Game1 : Game
             Memory = _memory,
             MapCellM = _maps.File.CellSizeM,
             Bodies = _client.Host.Bodies,
+            PlayerPresent = !vital.Gone,
         });
         _overlay.Draw(
             gameTime,
@@ -159,11 +161,10 @@ public sealed class Game1 : Game
             _client.Host.Match,
             _client.Host.Match.Snapshot.Memory,
             arms.Weapon == 0 ? "primary" : "secondary",
+            vital.Health,
             () => _reloadPrefs = true,
             () => _memory.PlacePhantom(),
-            () => _client.Host.PlaceZombie(),
-            () => _client.Host.PlaceWomb(),
-            () => _client.Host.PlaceHerder());
+            kind => _client.Host.Place(kind));
         base.Draw(gameTime);
     }
 

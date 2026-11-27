@@ -76,6 +76,16 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         DrawGrid(ctx);
         DrawSector(ctx);
         DrawBodies(ctx);
+        if (ctx.PlayerPresent)
+            DrawPlayer(ctx);
+        if (ctx.ShowShot)
+            _primitives.DrawLine(ctx.PlayerPosition, ctx.ShotTo, 0.08f, new Color(255, 236, 160));
+        if (ctx.ShowKick)
+            _primitives.DrawLine(ctx.PlayerPosition, ctx.KickTo, 0.1f, new Color(140, 180, 220));
+    }
+
+    private void DrawPlayer(in RenderContext ctx)
+    {
         var half = new SimVec2(ctx.PlayerHalfM, ctx.PlayerHalfM);
         _primitives.DrawAabb(Aabb.FromCenter(ctx.PlayerPosition, half), new Color(196, 122, 58));
         var forward = new SimVec2(MathF.Cos(ctx.PlayerFacingRadians), MathF.Sin(ctx.PlayerFacingRadians));
@@ -85,10 +95,6 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         // shortcut: the aim vector has no length; 1.5 m is only long enough to see it lag the cursor
         var aim = new SimVec2(MathF.Cos(ctx.PlayerAimRadians), MathF.Sin(ctx.PlayerAimRadians));
         _primitives.DrawLine(ctx.PlayerPosition, ctx.PlayerPosition + aim * 1.5f, 0.04f, new Color(220, 200, 140));
-        if (ctx.ShowShot)
-            _primitives.DrawLine(ctx.PlayerPosition, ctx.ShotTo, 0.08f, new Color(255, 236, 160));
-        if (ctx.ShowKick)
-            _primitives.DrawLine(ctx.PlayerPosition, ctx.KickTo, 0.1f, new Color(140, 180, 220));
     }
 
     private void DrawBodies(in RenderContext ctx)
@@ -113,6 +119,13 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         NpcKind.Womb => new Color(150, 72, 96),
         NpcKind.Crab => new Color(190, 70, 48),
         NpcKind.Herder => new Color(196, 164, 72),
+        NpcKind.Wailer => new Color(210, 220, 240),
+        NpcKind.RoamingWailer => new Color(120, 80, 170),
+        NpcKind.Barrel => new Color(176, 96, 32),
+        NpcKind.Beast => new Color(140, 24, 24),
+        NpcKind.Modest => new Color(150, 150, 160),
+        NpcKind.Stalker => new Color(40, 150, 160),
+        NpcKind.Hunter => new Color(230, 230, 210),
         _ => new Color(96, 128, 78),
     };
 

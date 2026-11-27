@@ -110,4 +110,5 @@ public readonly struct RenderContext
     public IClientMemory Memory { get; init; }
     public float MapCellM { get; init; }
     public IReadOnlyList<NpcView> Bodies { get; init; }
+    public bool PlayerPresent { get; init; }
 }

@@ -12,6 +12,14 @@ public sealed class CombatSystem : ISimSystem
 
     public void Update(in SimContext ctx)
     {
+        if (ctx.World.Get<Vital>(ctx.Player).Gone)
+        {
+            ref var deadArms = ref ctx.World.Get<Arms>(ctx.Player);
+            deadArms.ShowShot = false;
+            deadArms.ShotFlying = false;
+            deadArms.ShowKick = false;
+            return;
+        }
         ref var pose = ref ctx.World.Get<Pose>(ctx.Player);
         ref var arms = ref ctx.World.Get<Arms>(ctx.Player);
         var cursor = ctx.Input.AimWorld - pose.Position;
@@ -89,7 +97,16 @@ public sealed class CombatSystem : ISimSystem
             ref var npc = ref world.Get<Npc>(struck);
             npc.Health = NpcRules.AfterRay(npc.Health);
             if (npc.Health == 0)
+            {
+                if (npc.Kind == NpcKind.Barrel)
+                {
+                    ref var vital = ref world.Get<Vital>(ctx.Player);
+                    var at = world.Get<Pose>(struck).Position;
+                    NpcRules.ArmPoison(ref vital, Vector2.Distance(pose.Position, at));
+                }
+
                 _dead.Add(struck);
+            }
             arms.ShotFlying = false;
         }
         else if (best < step - 0.0001f || arms.ShotTraveled >= ctx.StanceRangeM - 0.0001f)

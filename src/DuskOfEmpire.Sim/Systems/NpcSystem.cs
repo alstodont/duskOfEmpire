@@ -19,10 +19,21 @@ public sealed class NpcSystem : ISimSystem
     {
         var world = ctx.World;
         var collision = ctx.Collision;
-        var player = world.Get<Pose>(ctx.Player).Position;
+        var playerPose = world.Get<Pose>(ctx.Player);
+        var playerEntity = ctx.Player;
+        var player = playerPose.Position;
+        var facing = playerPose.FacingRadians;
+        var playerHalf = ctx.PlayerHalfM;
+        var stanceRange = ctx.StanceRangeM;
+        var stanceHalf = ctx.StanceHalfAngleDeg;
+        var tickRate = ctx.TickRate;
         var dt = ctx.FixedDt;
         var womb = _match.Snapshot.Womb;
         var herder = _match.Snapshot.Herder;
+        {
+            ref var vital = ref world.Get<Vital>(ctx.Player);
+            NpcRules.TickPoison(ref vital, dt);
+        }
         _crabOwners.Clear();
         world.Query(in _npcs, (ref Npc npc) =>
         {
@@ -33,12 +44,47 @@ public sealed class NpcSystem : ISimSystem
         _births.Clear();
         world.Query(in _npcs, (Entity entity, ref Npc npc, ref Pose pose) =>
         {
-            if (npc.Kind == NpcKind.Zombie)
-                StepZombie(collision, dt, player, ref pose);
-            else if (npc.Kind == NpcKind.Womb)
-                StepWomb(entity, ref npc, pose.Position, dt, womb);
-            else if (npc.Kind == NpcKind.Herder)
-                StepHerder(ref npc, pose.Position, player, dt, herder);
+            var alive = !world.Get<Vital>(playerEntity).Gone;
+            var half = NpcRules.Half(npc.Kind);
+            switch (npc.Kind)
+            {
+                case NpcKind.Zombie:
+                    Approach(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
+                    Touch(world, playerEntity, player, playerHalf, ref npc, pose.Position, NpcRules.ZombieHit, false);
+                    break;
+                case NpcKind.Womb:
+                    StepWomb(entity, ref npc, pose.Position, dt, womb);
+                    break;
+                case NpcKind.Herder:
+                    StepHerder(ref npc, pose.Position, player, dt, herder);
+                    break;
+                case NpcKind.Wailer:
+                    if (NpcRules.Chases(npc.Health, NpcRules.WailerHealth, alive))
+                        Approach(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
+                    break;
+                case NpcKind.RoamingWailer:
+                    var roam = NpcRules.Chases(npc.Health, NpcRules.WailerHealth, alive)
+                        ? player
+                        : NpcRules.AsideTarget(pose.Position, player);
+                    Approach(collision, roam, dt, NpcRules.ApproachMps, half, ref pose);
+                    break;
+                case NpcKind.Beast:
+                    Approach(collision, player, dt, NpcRules.BeastMps, half, ref pose);
+                    Touch(world, playerEntity, player, playerHalf, ref npc, pose.Position, NpcRules.BeastHit, true);
+                    break;
+                case NpcKind.Modest:
+                    if (NpcRules.ModestCloses(player, facing, pose.Position, stanceRange, stanceHalf))
+                        Approach(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
+                    Touch(world, playerEntity, player, playerHalf, ref npc, pose.Position, NpcRules.ModestHit, false);
+                    break;
+                case NpcKind.Stalker:
+                    if (npc.Health < NpcRules.StalkerHealth)
+                        Approach(collision, NpcRules.AwayPoint(pose.Position, player), dt, NpcRules.ApproachMps, half, ref pose);
+                    break;
+                case NpcKind.Hunter:
+                    StepHunter(world, collision, playerEntity, player, playerHalf, stanceRange, stanceHalf, tickRate, dt, ref npc, ref pose, alive);
+                    break;
+            }
         });
 
         for (var i = 0; i < _births.Count; i++)
@@ -48,21 +94,34 @@ public sealed class NpcSystem : ISimSystem
         }
     }
 
-    private static void StepZombie(ICollisionWorld collision, float dt, Vector2 player, ref Pose pose)
+    private static void Approach(ICollisionWorld collision, Vector2 target, float dt, float mps, float half, ref Pose pose)
     {
-        var delta = player - pose.Position;
-        var length = delta.Length();
+        var delta = target - pose.Position;
         var blocked = false;
-        if (length > 0.0001f)
+        if (delta.LengthSquared() > 0.0001f)
         {
-            var direction = delta / length;
-            blocked = collision.Cast(pose.Position, direction, length) < length - 0.001f;
+            var length = delta.Length();
+            blocked = collision.Cast(pose.Position, delta / length, length) < length - 0.001f;
             pose.FacingRadians = MathF.Atan2(delta.Y, delta.X);
         }
 
-        var next = NpcRules.StepToward(pose.Position, player, dt, blocked);
-        var half = NpcRules.Half(NpcKind.Zombie);
+        var next = NpcRules.StepToward(pose.Position, target, dt, blocked, mps);
         pose.Position = collision.Move(pose.Position, new Vector2(half, half), next - pose.Position);
+    }
+
+    private static void Touch(
+        World world,
+        Entity player,
+        Vector2 playerPos,
+        float playerHalf,
+        ref Npc npc,
+        Vector2 position,
+        int damage,
+        bool knockdown)
+    {
+        ref var vital = ref world.Get<Vital>(player);
+        var overlap = NpcRules.Overlap(position, NpcRules.Half(npc.Kind), playerPos, playerHalf);
+        NpcRules.Touch(ref npc.Held, overlap, ref vital, damage, knockdown);
     }
 
     private void StepWomb(Entity entity, ref Npc npc, Vector2 position, float dt, WombSection womb)
@@ -105,6 +164,95 @@ public sealed class NpcSystem : ISimSystem
         var delta = player - point;
         var facing = delta.LengthSquared() < 0.0001f ? 0f : MathF.Atan2(delta.Y, delta.X);
         _births.Add(new Birth(NpcKind.Zombie, point, facing, default));
+    }
+
+    private static void StepHunter(
+        World world,
+        ICollisionWorld collision,
+        Entity playerEntity,
+        Vector2 player,
+        float playerHalf,
+        float stanceRange,
+        float stanceHalf,
+        float tickRate,
+        float dt,
+        ref Npc npc,
+        ref Pose pose,
+        bool alive)
+    {
+        var toPlayer = player - pose.Position;
+        if (toPlayer.LengthSquared() > 0.0001f)
+            pose.FacingRadians = MathF.Atan2(toPlayer.Y, toPlayer.X);
+        if (npc.ShotWait > 0f)
+            npc.ShotWait = MathF.Max(0f, npc.ShotWait - dt);
+        if (npc.ShotFlying)
+        {
+            AdvanceHunter(world, collision, playerEntity, player, playerHalf, stanceRange, stanceHalf, tickRate, dt, ref npc, pose);
+            return;
+        }
+
+        if (npc.ShotWait > 0f || !alive)
+            return;
+        var range = NpcRules.HunterRange(stanceRange);
+        if (!Sight.InCone(pose.Position, pose.FacingRadians, player, range, stanceHalf))
+            return;
+        npc.ShotFlying = true;
+        npc.ShotFrom = pose.Position;
+        npc.ShotDir = new Vector2(MathF.Cos(pose.FacingRadians), MathF.Sin(pose.FacingRadians));
+        npc.ShotTraveled = 0f;
+        AdvanceHunter(world, collision, playerEntity, player, playerHalf, stanceRange, stanceHalf, tickRate, dt, ref npc, pose);
+    }
+
+    private static void AdvanceHunter(
+        World world,
+        ICollisionWorld collision,
+        Entity playerEntity,
+        Vector2 player,
+        float playerHalf,
+        float stanceRange,
+        float stanceHalf,
+        float tickRate,
+        float dt,
+        ref Npc npc,
+        Pose pose)
+    {
+        var range = NpcRules.HunterRange(stanceRange);
+        var remain = range - npc.ShotTraveled;
+        var step = MathF.Min(NpcRules.HunterStep(stanceRange, tickRate, dt), remain);
+        if (step <= 0.0001f)
+        {
+            EndShot(ref npc);
+            return;
+        }
+
+        var start = npc.ShotFrom + npc.ShotDir * npc.ShotTraveled;
+        // 0.02 m keeps a step that lands on the 4 m rim from reading as outside the cone
+        if (!Sight.InCone(pose.Position, pose.FacingRadians, start + npc.ShotDir * step, range + 0.02f, stanceHalf))
+        {
+            EndShot(ref npc);
+            return;
+        }
+
+        var best = collision.Cast(start, npc.ShotDir, step);
+        var hit = false;
+        ref var vital = ref world.Get<Vital>(playerEntity);
+        if (NpcRules.BodyDistance(start, npc.ShotDir, best, player, playerHalf, out var distance))
+        {
+            best = distance;
+            hit = true;
+        }
+
+        npc.ShotTraveled += best;
+        if (hit)
+            NpcRules.Hurt(ref vital, NpcRules.HunterDamage);
+        if (hit || best < step - 0.0001f || npc.ShotTraveled >= range - 0.0001f)
+            EndShot(ref npc);
+    }
+
+    private static void EndShot(ref Npc npc)
+    {
+        npc.ShotFlying = false;
+        npc.ShotWait = NpcRules.HunterPauseS;
     }
 
     private readonly record struct Birth(NpcKind Kind, Vector2 Position, float Facing, Entity Owner);

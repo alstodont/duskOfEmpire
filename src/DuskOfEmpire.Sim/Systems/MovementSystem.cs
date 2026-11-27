@@ -9,8 +9,13 @@ public sealed class MovementSystem : ISimSystem
 {
     public void Update(in SimContext ctx)
     {
+        ref var vital = ref ctx.World.Get<Vital>(ctx.Player);
+        if (vital.Gone)
+            return;
+        var locked = NpcRules.WalkLocked(vital);
+        NpcRules.TickStun(ref vital, ctx.FixedDt);
         ref var pose = ref ctx.World.Get<Pose>(ctx.Player);
-        var move = ctx.Input.Move;
+        var move = locked ? Vector2.Zero : ctx.Input.Move;
         if (move.LengthSquared() > 1f)
             move = Vector2.Normalize(move);
         var half = new Vector2(ctx.PlayerHalfM, ctx.PlayerHalfM);
