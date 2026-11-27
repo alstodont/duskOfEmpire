@@ -1,6 +1,13 @@
 namespace DuskOfEmpire.Core.Config;
 
-public sealed class MemorySection;
+public sealed class MemorySection
+{
+    public float MemoryClearSec { get; set; } = 15f;
+    public float MemoryLightSec { get; set; } = 30f;
+    public float MemoryStrongSec { get; set; } = 45f;
+    public float MemorySilhouetteSec { get; set; } = 55f;
+    public float MemoryClassShiftSec { get; set; } = 20f;
+}
 
 public sealed class PvpveSection;
 

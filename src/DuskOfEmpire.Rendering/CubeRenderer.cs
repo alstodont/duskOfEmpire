@@ -9,6 +9,7 @@ namespace DuskOfEmpire.Rendering;
 
 public sealed class CubeRenderer : IRenderSystem, IDisposable
 {
+    private static readonly Color Background = new(24, 22, 28);
     private static readonly Color FloorColor = new(92, 74, 58);
     private static readonly Color WallColor = new(150, 142, 132);
     private static readonly Color RoofColor = new(62, 68, 78);
@@ -48,11 +49,45 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         if (_memory is null || _light is null)
             throw new InvalidOperationException("effect stubs are missing");
 
-        _device.SetRenderTarget(_targets.Scene);
-        _device.Clear(new Color(24, 22, 28));
+        if (ctx.Memory is null)
+            throw new InvalidOperationException("client memory is missing");
+
         var view = _camera.View(_device.Viewport.Width, _device.Viewport.Height);
+        _device.SetRenderTarget(_targets.Scene);
+        _device.Clear(Background);
         _primitives.Begin(view);
-        DrawQuarter(ctx);
+        DrawQuarter(ctx, false);
+        DrawPhantom(ctx, false);
+        _primitives.End();
+
+        _device.SetRenderTarget(_targets.MemoryMask);
+        _device.Clear(Color.Black);
+        _primitives.Begin(view);
+        DrawQuarter(ctx, true);
+        DrawPhantom(ctx, true);
+        _primitives.End();
+
+        ClearTarget(_targets.Light);
+
+        var mask = _memory.Parameters["MaskTexture"] ?? throw new InvalidOperationException("memory.fx has no MaskTexture");
+        var pixel = _memory.Parameters["PixelSize"] ?? throw new InvalidOperationException("memory.fx has no PixelSize");
+        mask.SetValue(_targets.MemoryMask);
+        pixel.SetValue(new Vector2(1f / _targets.Scene.Width, 1f / _targets.Scene.Height));
+        _device.SetRenderTarget(_targets.MemoryView);
+        _device.Clear(Background);
+        _primitives.DrawFullscreen(_targets.Scene, _memory);
+
+        _primitives.Begin(view);
+        DrawSharp(ctx);
+        _primitives.End();
+
+        _device.SetRenderTarget(null);
+        _primitives.DrawFullscreen(_targets.MemoryView);
+        DrawMinimap(ctx);
+    }
+
+    private void DrawSharp(in RenderContext ctx)
+    {
         DrawSector(ctx);
         var half = new SimVec2(ctx.PlayerHalfM, ctx.PlayerHalfM);
         _primitives.DrawAabb(Aabb.FromCenter(ctx.PlayerPosition, half), new Color(196, 122, 58));
@@ -67,14 +102,50 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
             _primitives.DrawLine(ctx.PlayerPosition, ctx.ShotTo, 0.08f, new Color(255, 236, 160));
         if (ctx.ShowKick)
             _primitives.DrawLine(ctx.PlayerPosition, ctx.KickTo, 0.1f, new Color(140, 180, 220));
+    }
+
+    private void DrawPhantom(in RenderContext ctx, bool mask)
+    {
+        if (!ctx.Memory.HasPhantom)
+            return;
+        var pos = ctx.Memory.PhantomPosition;
+        var facing = ctx.Memory.PhantomFacing;
+        var tint = mask ? StageTint(ctx.Memory.StageAt(pos)) : new Color(196, 122, 58);
+        var half = new SimVec2(ctx.PlayerHalfM, ctx.PlayerHalfM);
+        Paint(Aabb.FromCenter(pos, half), tint, mask, ctx);
+        var forward = new SimVec2(MathF.Cos(facing), MathF.Sin(facing));
+        Paint(Aabb.FromCenter(pos + forward * (ctx.PlayerHalfM + 0.15f), NoseHalf), mask ? tint : new Color(240, 230, 210), mask, ctx);
+        if (ctx.Memory.PhantomSwing)
+            _primitives.DrawLine(pos, pos + new SimVec2(-forward.Y, forward.X) * 0.7f, 0.08f, mask ? tint : new Color(170, 90, 50));
+        if (ctx.Memory.PhantomShot)
+            _primitives.DrawLine(pos, pos + forward * 1.2f, 0.06f, mask ? tint : new Color(255, 236, 160));
+    }
+
+    private void DrawMinimap(in RenderContext ctx)
+    {
+        var marks = ctx.Memory.Visited;
+        if (marks.Count == 0 || ctx.MapCellM <= 0f)
+            return;
+        var playerX = (int)MathF.Floor(ctx.PlayerPosition.X / ctx.MapCellM);
+        var playerY = (int)MathF.Floor(ctx.PlayerPosition.Y / ctx.MapCellM);
+        var paperMin = new SimVec2(16f, _device.Viewport.Height - 132f);
+        var paperMax = paperMin + new SimVec2(116f, 116f);
+        _primitives.Begin(Matrix.Identity);
+        _primitives.DrawAabb(new Aabb(paperMin, paperMax), new Color(186, 168, 132));
+        foreach (var mark in marks)
+        {
+            var dx = mark.X - playerX;
+            var dy = mark.Y - playerY;
+            // shortcut: marks outside this paper stay stored and show again when the player comes back
+            if (dx < -5 || dx > 5 || dy < -5 || dy > 5)
+                continue;
+            var jitter = ((mark.X * 13) ^ (mark.Y * 7)) & 3;
+            var sx = paperMin.X + 54f + dx * 10f + (jitter - 1);
+            var sy = paperMax.Y - 54f - dy * 10f + ((jitter & 1) == 0 ? -1f : 1f);
+            _primitives.DrawAabb(new Aabb(new SimVec2(sx, sy), new SimVec2(sx + 7f, sy + 5f)), new Color(42, 36, 30));
+        }
+
         _primitives.End();
-
-        ClearTarget(_targets.MemoryMask);
-        ClearTarget(_targets.MemoryView);
-        ClearTarget(_targets.Light);
-
-        _device.SetRenderTarget(null);
-        _primitives.DrawFullscreen(_targets.Scene);
     }
 
     public void Dispose()
@@ -105,16 +176,16 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
     private static SimVec2 RayEnd(SimVec2 origin, float radians, float range) =>
         origin + new SimVec2(MathF.Cos(radians), MathF.Sin(radians)) * range;
 
-    private void DrawQuarter(in RenderContext ctx)
+    private void DrawQuarter(in RenderContext ctx, bool mask)
     {
         foreach (var house in ctx.Houses)
         {
             if (house.Contains(ctx.PlayerPosition))
-                DrawCells(house, FloorColor);
+                DrawCells(house, FloorColor, mask, ctx);
         }
 
         foreach (var collider in ctx.Colliders)
-            _primitives.DrawAabb(collider.Bounds, WallColor);
+            Paint(collider.Bounds, WallColor, mask, ctx);
 
         foreach (var house in ctx.Houses)
         {
@@ -122,16 +193,16 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
                 continue;
             if (RoofHidden(house, ctx))
             {
-                DrawOpenings(house, ctx, true);
+                DrawOpenings(house, ctx, true, mask);
                 continue;
             }
 
-            DrawCells(house, RoofColor);
+            DrawCells(house, RoofColor, mask, ctx);
             if (Peeking(house, ctx))
-                DrawOpenings(house, ctx, false);
+                DrawOpenings(house, ctx, false, mask);
         }
 
-        DrawSight(ctx);
+        DrawSight(ctx, mask);
     }
 
     private static bool RoofHidden(HouseView house, in RenderContext ctx) =>
@@ -145,12 +216,12 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
             && distance <= ctx.PeekRadiusM;
     }
 
-    private void DrawSight(in RenderContext ctx)
+    private void DrawSight(in RenderContext ctx, bool mask)
     {
         var radius = ctx.NearSightM;
         if (radius <= 0f)
             return;
-        const float step = 0.25f;
+        var step = MemoryRules.CellM;
         var origin = ctx.PlayerPosition;
         var ground = new Color(42, 40, 46);
         for (var y = origin.Y - radius; y < origin.Y + radius; y += step)
@@ -158,7 +229,7 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
             for (var x = origin.X - radius; x < origin.X + radius; x += step)
             {
                 var center = new SimVec2(x + step * 0.5f, y + step * 0.5f);
-                if (SimVec2.Distance(center, origin) > radius || WallBlocks(ctx, origin, center))
+                if (SimVec2.Distance(center, origin) > radius || Sight.Blocked(origin, center, ctx.Colliders))
                     continue;
                 var inside = false;
                 foreach (var house in ctx.Houses)
@@ -169,14 +240,12 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
                     break;
                 }
 
-                _primitives.DrawAabb(
-                    new Aabb(new SimVec2(x, y), new SimVec2(x + step, y + step)),
-                    inside ? FloorColor : ground);
+                Paint(new Aabb(new SimVec2(x, y), new SimVec2(x + step, y + step)), inside ? FloorColor : ground, mask, ctx);
             }
         }
     }
 
-    private void DrawOpenings(HouseView house, in RenderContext ctx, bool includeDoor)
+    private void DrawOpenings(HouseView house, in RenderContext ctx, bool includeDoor, bool mask)
     {
         foreach (var opening in house.Openings)
         {
@@ -186,48 +255,8 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
                 continue;
             if (DistanceToAabb(ctx.PlayerPosition, opening.FloorStrip) > ctx.PeekRadiusM)
                 continue;
-            _primitives.DrawAabb(opening.FloorStrip, FloorColor);
+            Paint(opening.FloorStrip, FloorColor, mask, ctx);
         }
-    }
-
-    private static bool WallBlocks(in RenderContext ctx, SimVec2 from, SimVec2 to)
-    {
-        var delta = to - from;
-        var length = delta.Length();
-        if (length < 0.0001f)
-            return false;
-        var direction = delta / length;
-        foreach (var collider in ctx.Colliders)
-        {
-            if (RayHits(collider.Bounds, from, direction, length))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool RayHits(Aabb box, SimVec2 origin, SimVec2 direction, float length)
-    {
-        var near = 0f;
-        var far = length;
-        if (!Slab(origin.X, direction.X, box.Min.X, box.Max.X, ref near, ref far))
-            return false;
-        if (!Slab(origin.Y, direction.Y, box.Min.Y, box.Max.Y, ref near, ref far))
-            return false;
-        return far >= 0f && near < length;
-    }
-
-    private static bool Slab(float origin, float direction, float min, float max, ref float near, ref float far)
-    {
-        if (MathF.Abs(direction) < 0.0000001f)
-            return origin >= min && origin <= max;
-        var a = (min - origin) / direction;
-        var b = (max - origin) / direction;
-        if (a > b)
-            (a, b) = (b, a);
-        near = MathF.Max(near, a);
-        far = MathF.Min(far, b);
-        return near <= far;
     }
 
     private static float DistanceToAabb(SimVec2 point, Aabb box)
@@ -238,8 +267,42 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         return SimVec2.Distance(point, closest);
     }
 
-    private void DrawCells(HouseView house, Color color) =>
-        VisitCells(house, cell => _primitives.DrawAabb(cell, color));
+    private void DrawCells(HouseView house, Color color, bool mask, RenderContext ctx) =>
+        VisitCells(house, cell => Paint(cell, color, mask, ctx));
+
+    private void Paint(Aabb box, Color color, bool mask, in RenderContext ctx)
+    {
+        if (!mask)
+        {
+            _primitives.DrawAabb(box, color);
+            return;
+        }
+
+        var step = MemoryRules.CellM;
+        var x0 = MathF.Floor(box.Min.X / step) * step;
+        var y0 = MathF.Floor(box.Min.Y / step) * step;
+        for (var y = y0; y < box.Max.Y; y += step)
+        {
+            for (var x = x0; x < box.Max.X; x += step)
+            {
+                var min = new SimVec2(MathF.Max(x, box.Min.X), MathF.Max(y, box.Min.Y));
+                var max = new SimVec2(MathF.Min(x + step, box.Max.X), MathF.Min(y + step, box.Max.Y));
+                if (max.X <= min.X || max.Y <= min.Y)
+                    continue;
+                var center = (min + max) * 0.5f;
+                _primitives.DrawAabb(new Aabb(min, max), StageTint(ctx.Memory.StageAt(center)));
+            }
+        }
+    }
+
+    private static Color StageTint(int stage) => stage switch
+    {
+        0 => new Color(51, 0, 0, 255),
+        1 => new Color(102, 0, 0, 255),
+        2 => new Color(153, 0, 0, 255),
+        3 => new Color(204, 0, 0, 255),
+        _ => new Color(255, 0, 0, 255),
+    };
 
     private void VisitCells(HouseView house, Action<Aabb> draw)
     {

@@ -17,7 +17,16 @@ public sealed class DebugOverlay
         _imgui.RebuildFontAtlas();
     }
 
-    public void Draw(GameTime time, int tick, string version, IClientPrefs prefs, IMatchConfig match, string weapon, Action reloadClientPrefs)
+    public void Draw(
+        GameTime time,
+        int tick,
+        string version,
+        IClientPrefs prefs,
+        IMatchConfig match,
+        MemorySection memory,
+        string weapon,
+        Action reloadClientPrefs,
+        Action placePhantom)
     {
         _imgui.BeforeLayout(_game, time);
         ImGui.Begin("duskOfEmpire");
@@ -30,9 +39,24 @@ public sealed class DebugOverlay
         ImGui.Text($"mouse {prefs.MouseSensitivity:0.00}");
         ImGui.Text($"brightness {prefs.Brightness:0.00}");
         ImGui.Text($"post {prefs.PostEffectQuality}");
+        Slider("memory clear", () => memory.MemoryClearSec, value => memory.MemoryClearSec = value);
+        Slider("memory light", () => memory.MemoryLightSec, value => memory.MemoryLightSec = value);
+        Slider("memory strong", () => memory.MemoryStrongSec, value => memory.MemoryStrongSec = value);
+        Slider("memory silhouette", () => memory.MemorySilhouetteSec, value => memory.MemorySilhouetteSec = value);
+        Slider("class shift", () => memory.MemoryClassShiftSec, value => memory.MemoryClassShiftSec = value);
+        ImGui.Text("class shift applied 0");
         if (ImGui.Button("reload client prefs"))
             reloadClientPrefs();
+        if (ImGui.Button("place phantom"))
+            placePhantom();
         ImGui.End();
         _imgui.AfterLayout();
+    }
+
+    private static void Slider(string label, Func<float> read, Action<float> write)
+    {
+        var value = read();
+        if (ImGui.SliderFloat(label, ref value, 0f, 120f))
+            write(value);
     }
 }

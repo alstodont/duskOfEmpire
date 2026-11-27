@@ -21,6 +21,19 @@ public interface IRenderSystem
     void Render(in RenderContext ctx);
 }
 
+public readonly record struct MapMark(int X, int Y);
+
+public interface IClientMemory
+{
+    int StageAt(Vector2 point);
+    bool HasPhantom { get; }
+    Vector2 PhantomPosition { get; }
+    float PhantomFacing { get; }
+    bool PhantomSwing { get; }
+    bool PhantomShot { get; }
+    IReadOnlyList<MapMark> Visited { get; }
+}
+
 public readonly struct InputFrame
 {
     public InputFrame(
@@ -92,4 +105,6 @@ public readonly struct RenderContext
     public Vector2 KickTo { get; init; }
     public IReadOnlyList<ICollider> Colliders { get; init; }
     public IReadOnlyList<HouseView> Houses { get; init; }
+    public IClientMemory Memory { get; init; }
+    public float MapCellM { get; init; }
 }

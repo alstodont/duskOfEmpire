@@ -17,6 +17,10 @@ public readonly struct Aabb
         Min.X < other.Max.X && Max.X > other.Min.X &&
         Min.Y < other.Max.Y && Max.Y > other.Min.Y;
 
+    public bool Contains(Vector2 point) =>
+        point.X >= Min.X && point.X <= Max.X &&
+        point.Y >= Min.Y && point.Y <= Max.Y;
+
     public static Aabb FromCenter(Vector2 center, Vector2 half) =>
         new(center - half, center + half);
 }

@@ -3,8 +3,8 @@
     <OutputType>WinExe</OutputType>
     <MonoGamePlatform>DesktopGL</MonoGamePlatform>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.3.0</Version>
-    <InformationalVersion>0.3.0-phase2</InformationalVersion>
+    <Version>0.4.0</Version>
+    <InformationalVersion>0.4.0-phase3</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\DuskOfEmpire.Core\DuskOfEmpire.Core.csproj" />
+    <ProjectReference Include="..\DuskOfEmpire.Perception\DuskOfEmpire.Perception.csproj" />
     <ProjectReference Include="..\DuskOfEmpire.Sim\DuskOfEmpire.Sim.csproj" />
     <ProjectReference Include="..\DuskOfEmpire.Rendering\DuskOfEmpire.Rendering.csproj" />
     <ProjectReference Include="..\DuskOfEmpire.Gameplay\DuskOfEmpire.Gameplay.csproj" />

@@ -1,5 +1,11 @@
 {
-  "Memory": {},
+  "Memory": {
+    "MemoryClearSec": 15,
+    "MemoryLightSec": 30,
+    "MemoryStrongSec": 45,
+    "MemorySilhouetteSec": 55,
+    "MemoryClassShiftSec": 20
+  },
   "Pvpve": {},
   "Womb": {},
   "Herder": {},

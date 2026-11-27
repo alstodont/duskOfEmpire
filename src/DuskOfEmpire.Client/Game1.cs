@@ -8,6 +8,7 @@ using DuskOfEmpire.Core.Sim;
 using DuskOfEmpire.Debug;
 using DuskOfEmpire.Gameplay;
 using DuskOfEmpire.Net;
+using DuskOfEmpire.Perception;
 using DuskOfEmpire.Rendering;
 
 namespace DuskOfEmpire.Client;
@@ -31,6 +32,7 @@ public sealed class Game1 : Game
     private IClientPrefs? _prefs;
     private CubeRenderer? _renderer;
     private DebugOverlay? _overlay;
+    private ClientMemory? _memory;
     private float _accumulator;
     private bool _reloadPrefs;
 
@@ -64,6 +66,7 @@ public sealed class Game1 : Game
         _renderer = new CubeRenderer(GraphicsDevice, _camera);
         _renderer.Resize(GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
         _renderer.BindEffects(Content.Load<Effect>("memory"), Content.Load<Effect>("light"));
+        _memory = new ClientMemory();
         _overlay = new DebugOverlay(this);
         LanSocketCheck.Run();
         Window.ClientSizeChanged += (_, _) =>
@@ -109,7 +112,7 @@ public sealed class Game1 : Game
 
     protected override void Draw(GameTime gameTime)
     {
-        if (_client is null || _prefs is null || _renderer is null || _overlay is null || _maps is null)
+        if (_client is null || _prefs is null || _renderer is null || _overlay is null || _maps is null || _memory is null)
         {
             GraphicsDevice.Clear(Color.Black);
             base.Draw(gameTime);
@@ -119,6 +122,14 @@ public sealed class Game1 : Game
         var pose = _client.Host.PlayerPose;
         var arms = _client.Host.PlayerArms;
         _camera.LookAt(pose.Position);
+        _memory.Advance(
+            (float)gameTime.ElapsedGameTime.TotalSeconds,
+            pose.Position,
+            pose.FacingRadians,
+            _client.Host.Match,
+            _client.Host.Colliders,
+            _maps.File.Views,
+            _maps.File.CellSizeM);
         _renderer.Render(new RenderContext
         {
             PlayerPosition = pose.Position,
@@ -136,6 +147,8 @@ public sealed class Game1 : Game
             KickTo = arms.KickTo,
             Colliders = _client.Host.Colliders,
             Houses = _maps.File.Views,
+            Memory = _memory,
+            MapCellM = _maps.File.CellSizeM,
         });
         _overlay.Draw(
             gameTime,
@@ -143,8 +156,10 @@ public sealed class Game1 : Game
             Version,
             _prefs,
             _client.Host.Match,
+            _client.Host.Match.Snapshot.Memory,
             arms.Weapon == 0 ? "primary" : "secondary",
-            () => _reloadPrefs = true);
+            () => _reloadPrefs = true,
+            () => _memory.PlacePhantom());
         base.Draw(gameTime);
     }
 

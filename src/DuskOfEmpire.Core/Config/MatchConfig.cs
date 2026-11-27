@@ -23,6 +23,11 @@ public interface IMatchConfig
     float NearSightM { get; }
     float PrimaryRangeM { get; }
     float SecondaryRangeM { get; }
+    float MemoryClearSec { get; }
+    float MemoryLightSec { get; }
+    float MemoryStrongSec { get; }
+    float MemorySilhouetteSec { get; }
+    float MemoryClassShiftSec { get; }
 }
 
 public sealed class MatchConfig : IMatchConfig
@@ -50,4 +55,9 @@ public sealed class MatchConfig : IMatchConfig
     public float NearSightM => Snapshot.NearSightM;
     public float PrimaryRangeM => Snapshot.PrimaryRangeM;
     public float SecondaryRangeM => Snapshot.SecondaryRangeM;
+    public float MemoryClearSec => Snapshot.Memory.MemoryClearSec;
+    public float MemoryLightSec => Snapshot.Memory.MemoryLightSec;
+    public float MemoryStrongSec => Snapshot.Memory.MemoryStrongSec;
+    public float MemorySilhouetteSec => Snapshot.Memory.MemorySilhouetteSec;
+    public float MemoryClassShiftSec => Snapshot.Memory.MemoryClassShiftSec;
 }
