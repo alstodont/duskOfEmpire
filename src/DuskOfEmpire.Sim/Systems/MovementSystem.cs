@@ -15,10 +15,13 @@ public sealed class MovementSystem : ISimSystem
         var locked = NpcRules.WalkLocked(vital);
         NpcRules.TickStun(ref vital, ctx.FixedDt);
         ref var pose = ref ctx.World.Get<Pose>(ctx.Player);
+        ref var arms = ref ctx.World.Get<Arms>(ctx.Player);
         var move = locked ? Vector2.Zero : ctx.Input.Move;
         if (move.LengthSquared() > 1f)
             move = Vector2.Normalize(move);
         var half = new Vector2(ctx.PlayerHalfM, ctx.PlayerHalfM);
+        var before = pose.Position;
         pose.Position = ctx.Collision.Move(pose.Position, half, move * ctx.MoveSpeedMps * ctx.FixedDt);
+        arms.Travel += Vector2.Distance(before, pose.Position);
     }
 }

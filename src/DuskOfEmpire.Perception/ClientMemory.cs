@@ -33,12 +33,14 @@ public sealed class ClientMemory : IClientMemory
     private float _phantomClock;
     private bool _phantomSwing;
     private bool _phantomShot;
+    private int _phantomClip;
 
     public bool HasPhantom => _hasPhantom;
     public Vector2 PhantomPosition => _phantomPos;
     public float PhantomFacing => _phantomFacing;
     public bool PhantomSwing => _phantomSwing;
     public bool PhantomShot => _phantomShot;
+    public int PhantomClip => _phantomClip;
     public IReadOnlyList<MapMark> Visited => _visited;
 
     public void Advance(
@@ -99,6 +101,7 @@ public sealed class ClientMemory : IClientMemory
         _phantomClock = 0f;
         _phantomSwing = false;
         _phantomShot = false;
+        _phantomClip = 0;
         // shortcut: the button clears 1.5 m so the figure can be seen; spontaneous phantoms are a later phase
         RememberDisk(pos, 1.5f, truthOnly: false);
     }
@@ -127,9 +130,11 @@ public sealed class ClientMemory : IClientMemory
         _phantomPos = _phantomHome + side * (MathF.Sin(_phantomClock * 2.5f) * 0.35f);
         _phantomFacing = MathF.Atan2(side.Y, side.X);
 
-        var loop = _phantomClock % 2f;
-        _phantomSwing = loop >= 0.5f && loop < 0.9f;
-        _phantomShot = loop >= 0.9f && loop < 1.3f;
+        var span = StrikeRules.ClipSec * 2f;
+        var loop = _phantomClock % span;
+        _phantomClip = loop < StrikeRules.ClipSec ? 0 : 1;
+        _phantomSwing = _phantomClip == 0;
+        _phantomShot = _phantomClip == 1;
         if (Sight.IsTruth(_origin, _facing, _phantomPos, _range, _half, _walls))
             _hasPhantom = false;
     }

@@ -152,6 +152,12 @@ public sealed class Game1 : Game
             MapCellM = _maps.File.CellSizeM,
             Bodies = _client.Host.Bodies,
             PlayerPresent = !vital.Gone,
+            MoveSpeedMps = _client.Host.Match.MoveSpeedMps,
+            Weapon = arms.Weapon,
+            PlayerTravel = arms.Travel,
+            ShotFlying = arms.ShotFlying,
+            Cabinet = _client.Host.Cabinet,
+            CabinetHalf = _client.Host.CabinetHalf,
         });
         _overlay.Draw(
             gameTime,

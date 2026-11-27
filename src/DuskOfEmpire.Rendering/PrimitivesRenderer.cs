@@ -53,12 +53,12 @@ public sealed class PrimitivesRenderer : IDisposable
 
     public void End() => _batch.End();
 
-    public void DrawFullscreen(Texture2D texture, Effect? effect = null)
+    public void DrawFullscreen(Texture2D texture, Effect? effect = null, BlendState? blend = null)
     {
-        if (effect is null)
+        if (effect is null && blend is null)
             _batch.Begin(samplerState: SamplerState.LinearClamp);
         else
-            _batch.Begin(blendState: BlendState.Opaque, samplerState: SamplerState.PointClamp, effect: effect);
+            _batch.Begin(blendState: blend ?? BlendState.Opaque, samplerState: SamplerState.PointClamp, effect: effect);
         _batch.Draw(texture, texture.GraphicsDevice.Viewport.Bounds, Color.White);
         _batch.End();
     }

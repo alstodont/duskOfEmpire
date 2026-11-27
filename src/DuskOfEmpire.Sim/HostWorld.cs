@@ -16,6 +16,8 @@ public sealed class HostWorld : ISimClock, IDisposable
     private readonly World _world;
     private readonly Entity _player;
     private readonly SpatialCollision _collision;
+    private readonly CabinetWorld _bodiesCollision;
+    private readonly Passage _passage;
     private readonly List<ICollider> _colliders = new();
     private readonly List<NpcView> _bodies = new();
     private readonly QueryDescription _bodiesQuery = new QueryDescription().WithAll<Npc, Pose>();
@@ -37,6 +39,8 @@ public sealed class HostWorld : ISimClock, IDisposable
         _collision = new SpatialCollision(4f);
         foreach (var collider in map.Colliders)
             AddSolid(collider.Bounds);
+        _passage = new Passage { Center = new Vector2(6f, 0.9f), Half = new Vector2(0.45f, 0.4f) };
+        _bodiesCollision = new CabinetWorld(_collision, _passage);
         _systems = [new MovementSystem(), new CombatSystem(), new NpcSystem(match)];
     }
 
@@ -49,6 +53,8 @@ public sealed class HostWorld : ISimClock, IDisposable
     public Pose PlayerPose => _world.Get<Pose>(_player);
     public Arms PlayerArms => _world.Get<Arms>(_player);
     public Vital PlayerVital => _world.Get<Vital>(_player);
+    public Vector2 Cabinet => _passage.Center;
+    public Vector2 CabinetHalf => _passage.Half;
 
     public void BeginFrame()
     {
@@ -65,7 +71,8 @@ public sealed class HostWorld : ISimClock, IDisposable
             Input = Input,
             World = _world,
             Player = _player,
-            Collision = _collision,
+            Collision = _bodiesCollision,
+            Passage = _passage,
             PlayerHalfM = Match.PlayerHalfM,
             MoveSpeedMps = Match.MoveSpeedMps,
             TurnRateDegPerSec = Match.TurnRateDegPerSec,
@@ -74,6 +81,7 @@ public sealed class HostWorld : ISimClock, IDisposable
             KickContactM = Match.KickContactM,
             PrimaryRangeM = Match.PrimaryRangeM,
             SecondaryRangeM = Match.SecondaryRangeM,
+            KickDamage = Match.KickDamage,
         };
         foreach (var system in _systems)
             system.Update(in ctx);
@@ -142,7 +150,15 @@ public sealed class HostWorld : ISimClock, IDisposable
         _bodies.Clear();
         _world.Query(in _bodiesQuery, (ref Npc npc, ref Pose pose) =>
         {
-            _bodies.Add(new NpcView(npc.Kind, pose.Position, pose.FacingRadians, NpcRules.Half(npc.Kind)));
+            _bodies.Add(new NpcView(
+                npc.Kind,
+                pose.Position,
+                pose.FacingRadians,
+                NpcRules.Half(npc.Kind),
+                npc.Travel,
+                npc.Clip,
+                npc.ShotFlying,
+                npc.ShotFrom + npc.ShotDir * npc.ShotTraveled));
         });
     }
 

@@ -32,6 +32,7 @@ public interface IClientMemory
     float PhantomFacing { get; }
     bool PhantomSwing { get; }
     bool PhantomShot { get; }
+    int PhantomClip { get; }
     IReadOnlyList<MapMark> Visited { get; }
 }
 
@@ -66,6 +67,20 @@ public interface IInputSource
     InputFrame Current { get; }
 }
 
+public sealed class Passage
+{
+    public Vector2 Center;
+    public Vector2 Half;
+
+    public void Shove(Vector2 direction, float distance)
+    {
+        var length = direction.Length();
+        if (length < 0.0001f || distance <= 0f)
+            return;
+        Center += direction / length * distance;
+    }
+}
+
 public interface ICollisionWorld
 {
     Vector2 Move(Vector2 position, Vector2 halfExtents, Vector2 delta);
@@ -88,6 +103,8 @@ public readonly struct SimContext
     public float KickContactM { get; init; }
     public float PrimaryRangeM { get; init; }
     public float SecondaryRangeM { get; init; }
+    public float KickDamage { get; init; }
+    public Passage? Passage { get; init; }
 }
 
 public readonly struct RenderContext
@@ -110,5 +127,11 @@ public readonly struct RenderContext
     public IClientMemory Memory { get; init; }
     public float MapCellM { get; init; }
     public IReadOnlyList<NpcView> Bodies { get; init; }
+    public float MoveSpeedMps { get; init; }
     public bool PlayerPresent { get; init; }
+    public int Weapon { get; init; }
+    public float PlayerTravel { get; init; }
+    public bool ShotFlying { get; init; }
+    public Vector2 Cabinet { get; init; }
+    public Vector2 CabinetHalf { get; init; }
 }

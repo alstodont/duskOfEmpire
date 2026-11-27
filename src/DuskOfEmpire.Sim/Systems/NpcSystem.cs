@@ -49,8 +49,8 @@ public sealed class NpcSystem : ISimSystem
             switch (npc.Kind)
             {
                 case NpcKind.Zombie:
-                    Approach(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
-                    Touch(world, playerEntity, player, playerHalf, ref npc, pose.Position, NpcRules.ZombieHit, false);
+                    npc.Travel += Approach(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
+                    Strike(world, playerEntity, player, playerHalf, ref npc, pose, dt, alive, 1, false);
                     break;
                 case NpcKind.Womb:
                     StepWomb(entity, ref npc, pose.Position, dt, womb);
@@ -60,26 +60,26 @@ public sealed class NpcSystem : ISimSystem
                     break;
                 case NpcKind.Wailer:
                     if (NpcRules.Chases(npc.Health, NpcRules.WailerHealth, alive))
-                        Approach(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
+                        npc.Travel += Approach(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
                     break;
                 case NpcKind.RoamingWailer:
                     var roam = NpcRules.Chases(npc.Health, NpcRules.WailerHealth, alive)
                         ? player
                         : NpcRules.AsideTarget(pose.Position, player);
-                    Approach(collision, roam, dt, NpcRules.ApproachMps, half, ref pose);
+                    npc.Travel += Approach(collision, roam, dt, NpcRules.ApproachMps, half, ref pose);
                     break;
                 case NpcKind.Beast:
-                    Approach(collision, player, dt, NpcRules.BeastMps, half, ref pose);
-                    Touch(world, playerEntity, player, playerHalf, ref npc, pose.Position, NpcRules.BeastHit, true);
+                    npc.Travel += Approach(collision, player, dt, NpcRules.BeastMps, half, ref pose);
+                    Strike(world, playerEntity, player, playerHalf, ref npc, pose, dt, alive, 2, true);
                     break;
                 case NpcKind.Modest:
                     if (NpcRules.ModestCloses(player, facing, pose.Position, stanceRange, stanceHalf))
-                        Approach(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
-                    Touch(world, playerEntity, player, playerHalf, ref npc, pose.Position, NpcRules.ModestHit, false);
+                        npc.Travel += Approach(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
+                    Strike(world, playerEntity, player, playerHalf, ref npc, pose, dt, alive, 1, false);
                     break;
                 case NpcKind.Stalker:
                     if (npc.Health < NpcRules.StalkerHealth)
-                        Approach(collision, NpcRules.AwayPoint(pose.Position, player), dt, NpcRules.ApproachMps, half, ref pose);
+                        npc.Travel += Approach(collision, NpcRules.AwayPoint(pose.Position, player), dt, NpcRules.ApproachMps, half, ref pose);
                     break;
                 case NpcKind.Hunter:
                     StepHunter(world, collision, playerEntity, player, playerHalf, stanceRange, stanceHalf, tickRate, dt, ref npc, ref pose, alive);
@@ -94,8 +94,9 @@ public sealed class NpcSystem : ISimSystem
         }
     }
 
-    private static void Approach(ICollisionWorld collision, Vector2 target, float dt, float mps, float half, ref Pose pose)
+    private static float Approach(ICollisionWorld collision, Vector2 target, float dt, float mps, float half, ref Pose pose)
     {
+        var before = pose.Position;
         var delta = target - pose.Position;
         var blocked = false;
         if (delta.LengthSquared() > 0.0001f)
@@ -107,21 +108,46 @@ public sealed class NpcSystem : ISimSystem
 
         var next = NpcRules.StepToward(pose.Position, target, dt, blocked, mps);
         pose.Position = collision.Move(pose.Position, new Vector2(half, half), next - pose.Position);
+        return Vector2.Distance(before, pose.Position);
     }
 
-    private static void Touch(
+    private static void Strike(
         World world,
-        Entity player,
-        Vector2 playerPos,
+        Entity playerEntity,
+        Vector2 player,
         float playerHalf,
         ref Npc npc,
-        Vector2 position,
-        int damage,
-        bool knockdown)
+        Pose pose,
+        float dt,
+        bool alive,
+        int clips,
+        bool hands)
     {
-        ref var vital = ref world.Get<Vital>(player);
-        var overlap = NpcRules.Overlap(position, NpcRules.Half(npc.Kind), playerPos, playerHalf);
-        NpcRules.Touch(ref npc.Held, overlap, ref vital, damage, knockdown);
+        var overlap = NpcRules.Overlap(pose.Position, NpcRules.Half(npc.Kind), player, playerHalf);
+        var closing = hands && npc.Clip > 0;
+        var zone = npc.Clip >= 0 && (hands
+            ? StrikeRules.HandsHit(pose.Position, pose.FacingRadians, player, playerHalf)
+            : StrikeRules.FrontHit(pose.Position, pose.FacingRadians, player, playerHalf, StrikeRules.FrontReach, StrikeRules.FrontHalf));
+        var tick = StrikeRules.Tick(
+            ref npc.Clip,
+            ref npc.ClipTime,
+            ref npc.Spent,
+            dt,
+            clips,
+            overlap,
+            zone,
+            closing ? NpcRules.BeastHit : 1,
+            closing,
+            alive);
+        if (tick.Damage <= 0)
+            return;
+        ref var vital = ref world.Get<Vital>(playerEntity);
+        var before = vital.Health;
+        NpcRules.Hurt(ref vital, tick.Damage);
+        if (!tick.Knock || vital.Health >= before)
+            return;
+        vital.Down = NpcRules.DownSec;
+        vital.Rise = 0f;
     }
 
     private void StepWomb(Entity entity, ref Npc npc, Vector2 position, float dt, WombSection womb)
@@ -183,24 +209,39 @@ public sealed class NpcSystem : ISimSystem
         var toPlayer = player - pose.Position;
         if (toPlayer.LengthSquared() > 0.0001f)
             pose.FacingRadians = MathF.Atan2(toPlayer.Y, toPlayer.X);
-        if (npc.ShotWait > 0f)
-            npc.ShotWait = MathF.Max(0f, npc.ShotWait - dt);
         if (npc.ShotFlying)
         {
             AdvanceHunter(world, collision, playerEntity, player, playerHalf, stanceRange, stanceHalf, tickRate, dt, ref npc, pose);
             return;
         }
 
-        if (npc.ShotWait > 0f || !alive)
+        if (!npc.Flashing)
+        {
+            var range = NpcRules.HunterRange(stanceRange);
+            if (alive && Sight.InCone(pose.Position, pose.FacingRadians, player, range, stanceHalf))
+            {
+                npc.Flashing = true;
+                npc.ShotWait = 0f;
+            }
+
             return;
-        var range = NpcRules.HunterRange(stanceRange);
-        if (!Sight.InCone(pose.Position, pose.FacingRadians, player, range, stanceHalf))
+        }
+
+        var before = npc.ShotWait;
+        npc.ShotWait += dt;
+        if (StrikeRules.Flash(before, npc.ShotWait, StrikeRules.FlashAt))
+        {
+            npc.ShotFlying = true;
+            npc.ShotFrom = pose.Position;
+            npc.ShotDir = new Vector2(MathF.Cos(pose.FacingRadians), MathF.Sin(pose.FacingRadians));
+            npc.ShotTraveled = 0f;
+            AdvanceHunter(world, collision, playerEntity, player, playerHalf, stanceRange, stanceHalf, tickRate, dt, ref npc, pose);
+        }
+
+        if (npc.ShotWait < StrikeRules.ClipSec)
             return;
-        npc.ShotFlying = true;
-        npc.ShotFrom = pose.Position;
-        npc.ShotDir = new Vector2(MathF.Cos(pose.FacingRadians), MathF.Sin(pose.FacingRadians));
-        npc.ShotTraveled = 0f;
-        AdvanceHunter(world, collision, playerEntity, player, playerHalf, stanceRange, stanceHalf, tickRate, dt, ref npc, pose);
+        npc.Flashing = false;
+        npc.ShotWait = 0f;
     }
 
     private static void AdvanceHunter(
@@ -249,11 +290,7 @@ public sealed class NpcSystem : ISimSystem
             EndShot(ref npc);
     }
 
-    private static void EndShot(ref Npc npc)
-    {
-        npc.ShotFlying = false;
-        npc.ShotWait = NpcRules.HunterPauseS;
-    }
+    private static void EndShot(ref Npc npc) => npc.ShotFlying = false;
 
     private readonly record struct Birth(NpcKind Kind, Vector2 Position, float Facing, Entity Owner);
 }

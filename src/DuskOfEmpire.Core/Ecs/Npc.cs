@@ -31,6 +31,11 @@ public struct Npc
     public Vector2 ShotFrom;
     public Vector2 ShotDir;
     public float ShotWait;
+    public int Clip;
+    public float ClipTime;
+    public bool Spent;
+    public bool Flashing;
+    public float Travel;
 }
 
-public readonly record struct NpcView(NpcKind Kind, Vector2 Position, float FacingRadians, float Half);
+public readonly record struct NpcView(NpcKind Kind, Vector2 Position, float FacingRadians, float Half, float Travel, int Clip, bool Tracer, Vector2 TracerAt);

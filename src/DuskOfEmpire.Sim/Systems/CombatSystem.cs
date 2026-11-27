@@ -43,18 +43,32 @@ public sealed class CombatSystem : ISimSystem
             arms.Weapon = 1;
 
         var direction = new Vector2(MathF.Cos(pose.AimRadians), MathF.Sin(pose.AimRadians));
-        if (ctx.Input.Fire && !arms.ShotFlying && CombatRules.InSector(pose.FacingRadians, pose.Position, pose.Position + direction, ctx.StanceHalfAngleDeg))
+        if (ctx.Input.Fire && !arms.Flashing && !arms.ShotFlying)
+            arms.Flashing = true;
+        if (arms.Flashing)
         {
-            arms.ShotFlying = true;
-            arms.ShotFrom = pose.Position;
-            arms.ShotDir = direction;
-            arms.ShotTraveled = 0f;
+            var before = arms.FlashTime;
+            arms.FlashTime += ctx.FixedDt;
+            if (StrikeRules.Flash(before, arms.FlashTime, StrikeRules.FlashAt)
+                && !arms.ShotFlying
+                && CombatRules.InSector(pose.FacingRadians, pose.Position, pose.Position + direction, ctx.StanceHalfAngleDeg))
+            {
+                arms.ShotFlying = true;
+                arms.ShotFrom = pose.Position;
+                arms.ShotDir = direction;
+                arms.ShotTraveled = 0f;
+            }
+
+            if (arms.FlashTime >= StrikeRules.ClipSec)
+            {
+                arms.Flashing = false;
+                arms.FlashTime = 0f;
+            }
         }
 
         if (arms.ShotFlying)
             AdvanceShot(ctx, pose, ref arms);
-        if (ctx.Input.Kick)
-            TryKick(ctx, pose, ref arms, direction);
+        StepKick(ctx, pose, ref arms, direction);
     }
 
     private void AdvanceShot(in SimContext ctx, Pose pose, ref Arms arms)
@@ -119,10 +133,60 @@ public sealed class CombatSystem : ISimSystem
         _dead.Clear();
     }
 
-    private static void TryKick(in SimContext ctx, Pose pose, ref Arms arms, Vector2 direction)
+    private void StepKick(in SimContext ctx, Pose pose, ref Arms arms, Vector2 direction)
     {
-        var distance = ctx.Collision.Cast(pose.Position, direction, ctx.KickContactM);
+        if (ctx.Input.Kick && !arms.KickPlaying)
+        {
+            arms.KickPlaying = true;
+            arms.KickTime = 0f;
+            arms.KickSpent = false;
+        }
+
+        if (!arms.KickPlaying)
+            return;
+        if (!arms.KickSpent)
+        {
+            var reach = ctx.Collision.Cast(pose.Position, direction, ctx.KickContactM);
+            arms.KickSpent = ApplyKick(ctx, pose.Position, direction, reach);
+            arms.KickTo = pose.Position + direction * reach;
+        }
+
         arms.ShowKick = true;
-        arms.KickTo = pose.Position + direction * distance;
+        arms.KickTime += ctx.FixedDt;
+        if (arms.KickTime >= StrikeRules.ClipSec)
+            arms.KickPlaying = false;
+    }
+
+    private bool ApplyKick(in SimContext ctx, Vector2 origin, Vector2 direction, float reach)
+    {
+        var facing = MathF.Atan2(direction.Y, direction.X);
+        var world = ctx.World;
+        var damage = (int)ctx.KickDamage;
+        var hit = false;
+        world.Query(in _npcs, (Entity entity, ref Npc npc, ref Pose body) =>
+        {
+            if (npc.Health <= 0)
+                return;
+            if (!StrikeRules.FrontHit(origin, facing, body.Position, NpcRules.Half(npc.Kind), reach, StrikeRules.FrontHalf))
+                return;
+            npc.Health -= damage;
+            if (npc.Health < 0)
+                npc.Health = 0;
+            hit = true;
+            if (npc.Health == 0)
+                _dead.Add(entity);
+        });
+        for (var i = 0; i < _dead.Count; i++)
+            world.Destroy(_dead[i]);
+        _dead.Clear();
+
+        var passage = ctx.Passage;
+        if (passage is not null && StrikeRules.FrontHit(origin, facing, passage.Center, passage.Half.X, reach, StrikeRules.FrontHalf))
+        {
+            passage.Shove(direction, FrameRules.KickShift(80f, 90f, ctx.MoveSpeedMps));
+            hit = true;
+        }
+
+        return hit;
     }
 }

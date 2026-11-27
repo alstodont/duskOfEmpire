@@ -17,6 +17,7 @@ internal static class NpcSpawn
             Kind = kind,
             Health = NpcRules.HealthOf(kind),
             Owner = owner,
+            Clip = -1,
         });
         return entity;
     }
