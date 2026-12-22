@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "CONCEPT.md",
+                "file": "PHASE5.5.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "CONCEPT"
+              "title": "PHASE5.5"
             }
           }
         ]
@@ -83,7 +83,7 @@
       }
     ],
     "direction": "horizontal",
-    "width": 300
+    "width": 200
   },
   "right": {
     "id": "0535176de0818bd0",
@@ -99,7 +99,7 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "CONCEPT.md",
+                "file": "PHASE1.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -118,7 +118,7 @@
             "state": {
               "type": "outgoing-link",
               "state": {
-                "file": "CONCEPT.md",
+                "file": "PHASE1.md",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               },
@@ -161,7 +161,7 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "CONCEPT.md",
+                "file": "PHASE1.md",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -190,31 +190,51 @@
   },
   "active": "c15da1d2ed28d203",
   "lastOpenFiles": [
-    "18-Глоссарий/методы/ToAabb.md",
-    "18-Глоссарий/методы/Move.md",
-    "18-Глоссарий/переменные/ICollisionWorld.md",
-    "18-Глоссарий/переменные/Aabb.md",
-    "18-Глоссарий/переменные/ICollider.md",
-    "18-Глоссарий/переменные/IMapLoader.md",
-    "18-Глоссарий/переменные/MapData.md",
-    "18-Глоссарий/переменные/MapFile.md",
-    "18-Глоссарий/переменные/CellSizeM.md",
-    "18-Глоссарий/переменные/WallThicknessM.md",
-    "18-Глоссарий/переменные/MoveSpeedMps.md",
-    "18-Глоссарий/переменные/PlayerHalfM.md",
+    "арт/художнику.md",
+    "арт/позы/крабик.jpg",
+    "арт/позы/бочка.jpg",
+    "арт/позы/падший-охотник.jpg",
+    "арт/позы/роженица.jpg",
+    "арт/позы/загонщик.jpg",
+    "арт/позы/сталкер.jpg",
+    "арт/позы/плакальщица.jpg",
+    "арт/позы/скромник.jpg",
+    "арт/позы/зверь.jpg",
+    "арт/позы/зомби.jpg",
+    "арт/позы",
+    "арт/концепт-сверху",
+    "арт/darkwoodReference/ИСТОЧНИК.txt",
+    "арт/darkwoodReference/concept",
+    "арт/darkwoodReference/scenes",
+    "арт/darkwoodReference/creatures",
+    "арт/darkwoodReference/characters",
+    "арт/darkwoodReference/_src/concepts.zip",
+    "арт/darkwoodReference/_src/images.zip",
+    "арт/darkwoodReference/_src",
+    "PHASE5.6.md",
+    "CONCEPT.md",
+    "АРТ.md",
+    "PHASE5.5.md",
+    "18-Глоссарий/переменные/OutlinePx.md",
+    "18-Глоссарий/переменные/ActorSideMin.md",
+    "ГРАФИКА.md",
+    "18-Глоссарий/переменные/TracerRadiusM.md",
+    "18-Глоссарий/переменные/ViewSpanM.md",
+    "ENGINE.md",
+    "CONCEPT_archive.md",
+    "PHASE3.md",
+    "PHASE4.md",
+    "PHASE5.md",
+    "12-Журнал-решений.md",
+    "PHASE0.md",
     "PHASE1.md",
-    "18-Глоссарий/переменные/TopLootWindowSec.md",
-    "18-Глоссарий/00-Индекс.md",
-    "18-Глоссарий/переменные/TickRate.md",
-    "18-Глоссарий/переменные/TickIndex.md",
-    "18-Глоссарий/переменные/ShooterConsumableCooldownSec.md",
-    "18-Глоссарий/переменные/sceneRT.md",
-    "18-Глоссарий/переменные/RespawnPvpveSec.md",
-    "18-Глоссарий/переменные/memoryMaskRT.md",
-    "18-Глоссарий/переменные/lightRT.md",
-    "18-Глоссарий/переменные/ISimClock.md",
-    "18-Глоссарий/переменные/IRenderSystem.md",
-    "18-Глоссарий/переменные/IClientPrefs.md",
-    "18-Глоссарий/переменные/GroundCleanupSec.md"
+    "18-Глоссарий/переменные/CrateMassKg.md",
+    "18-Глоссарий/переменные/PlayerMassKg.md",
+    "18-Глоссарий/переменные/AimTurnRateDegPerSec.md",
+    "18-Глоссарий/переменные/KickContactM.md",
+    "18-Глоссарий/переменные/KickImpulse.md",
+    "18-Глоссарий/переменные/KickDamage.md",
+    "18-Глоссарий/переменные/KickRangeM.md",
+    "18-Глоссарий/переменные/AimRangeM.md"
   ]
 }

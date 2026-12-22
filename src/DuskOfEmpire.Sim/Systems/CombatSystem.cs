@@ -43,7 +43,7 @@ public sealed class CombatSystem : ISimSystem
             arms.Weapon = 1;
 
         var direction = new Vector2(MathF.Cos(pose.AimRadians), MathF.Sin(pose.AimRadians));
-        if (ctx.Input.Fire && !arms.Flashing && !arms.ShotFlying)
+        if (CombatRules.TakeFire(ctx.Input.Fire, arms.Flashing || arms.ShotFlying, ref arms.FireWaiting))
             arms.Flashing = true;
         if (arms.Flashing)
         {
@@ -59,7 +59,7 @@ public sealed class CombatSystem : ISimSystem
                 arms.ShotTraveled = 0f;
             }
 
-            if (arms.FlashTime >= StrikeRules.ClipSec)
+            if (arms.FlashTime >= 1f / FrameRules.MaxCycles)
             {
                 arms.Flashing = false;
                 arms.FlashTime = 0f;
@@ -71,16 +71,12 @@ public sealed class CombatSystem : ISimSystem
         StepKick(ctx, pose, ref arms, direction);
     }
 
+    // shortcut: an open street has no wall, so the ray ends at 64 m
+    private const float OpenRayM = 64f;
+
     private void AdvanceShot(in SimContext ctx, Pose pose, ref Arms arms)
     {
-        if (!CombatRules.InSector(pose.FacingRadians, pose.Position, pose.Position + arms.ShotDir, ctx.StanceHalfAngleDeg))
-        {
-            arms.ShotFlying = false;
-            return;
-        }
-
-        var remain = ctx.StanceRangeM - arms.ShotTraveled;
-        var step = MathF.Min(NpcRules.RayStep(ctx.StanceRangeM, ctx.TickRate, ctx.FixedDt), remain);
+        var step = NpcRules.RayStep(ctx.StanceRangeM, ctx.TickRate, ctx.FixedDt);
         if (step <= 0.0001f)
         {
             arms.ShotFlying = false;
@@ -123,7 +119,7 @@ public sealed class CombatSystem : ISimSystem
             }
             arms.ShotFlying = false;
         }
-        else if (best < step - 0.0001f || arms.ShotTraveled >= ctx.StanceRangeM - 0.0001f)
+        else if (best < step - 0.0001f || arms.ShotTraveled >= OpenRayM)
         {
             arms.ShotFlying = false;
         }
@@ -153,7 +149,7 @@ public sealed class CombatSystem : ISimSystem
 
         arms.ShowKick = true;
         arms.KickTime += ctx.FixedDt;
-        if (arms.KickTime >= StrikeRules.ClipSec)
+        if (arms.KickTime >= 1f / FrameRules.MaxCycles)
             arms.KickPlaying = false;
     }
 

@@ -43,11 +43,10 @@ public sealed class DebugOverlay
         ImGui.Text($"mouse {prefs.MouseSensitivity:0.00}");
         ImGui.Text($"brightness {prefs.Brightness:0.00}");
         ImGui.Text($"post {prefs.PostEffectQuality}");
-        Slider("memory clear", () => memory.MemoryClearSec, value => memory.MemoryClearSec = value);
-        Slider("memory light", () => memory.MemoryLightSec, value => memory.MemoryLightSec = value);
-        Slider("memory strong", () => memory.MemoryStrongSec, value => memory.MemoryStrongSec = value);
-        Slider("memory silhouette", () => memory.MemorySilhouetteSec, value => memory.MemorySilhouetteSec = value);
-        Slider("class shift", () => memory.MemoryClassShiftSec, value => memory.MemoryClassShiftSec = value);
+        Slider("memory 1", () => memory.MemoryClearSec, value => memory.MemoryClearSec = value);
+        Slider("memory 2", () => memory.MemoryLightSec, value => memory.MemoryLightSec = value);
+        Slider("memory 3", () => memory.MemoryStrongSec, value => memory.MemoryStrongSec = value);
+        Slider("tank shift", () => memory.MemoryClassShiftSec, value => memory.MemoryClassShiftSec = value);
         ImGui.Text("class shift applied 0");
         if (ImGui.Button("reload client prefs"))
             reloadClientPrefs();

@@ -25,6 +25,26 @@ public static class CombatRules
             throw new InvalidOperationException("kick impulse is not 1440/19");
         if (MathF.Abs(KickSpeed(80f, 15f, 6f) - (96f / 19f)) > 0.001f)
             throw new InvalidOperationException("crate speed after a kick is not 96/19");
+
+        var waiting = false;
+        if (!TakeFire(true, false, ref waiting) || waiting)
+            throw new InvalidOperationException("a free gun ignored the press");
+        if (TakeFire(true, true, ref waiting) || !waiting)
+            throw new InvalidOperationException("a press during the shot was dropped");
+        if (!TakeFire(false, false, ref waiting) || waiting)
+            throw new InvalidOperationException("the stored press did not fire when the gun was free");
+        if (TakeFire(false, false, ref waiting))
+            throw new InvalidOperationException("the stored press fired twice");
+    }
+
+    public static bool TakeFire(bool pressed, bool busy, ref bool waiting)
+    {
+        if (pressed)
+            waiting = true;
+        if (busy || !waiting)
+            return false;
+        waiting = false;
+        return true;
     }
 
     public static float Approach(float current, float target, float maxRadians)

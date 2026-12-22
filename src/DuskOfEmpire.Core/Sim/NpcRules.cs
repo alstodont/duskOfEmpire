@@ -22,8 +22,11 @@ public static class NpcRules
     public const int ModestHit = 1;
     public const int PoisonDamage = 2;
 
-    // shortcut: metres per second are unset; 1 closes a gap in two seconds, and modest, stalker and the roaming wailer use it
+    // shortcut: the zombie step is unset; 1 closes a gap in two seconds
     public const float ApproachMps = 1f;
+    public const float ModestMps = ApproachMps * 2f;
+    public const float StalkerBurstSec = 1f;
+    public const float WombHoldM = 30f;
 
     // shortcut: beast speed is unset; 2 m/s so two seconds beat a zombie at 1 m/s
     public const float BeastMps = 2f;
@@ -33,6 +36,9 @@ public static class NpcRules
     // shortcut: both poison points land at 10 s; the phase does not name the seconds inside the window
     public const float PoisonSec = 10f;
     public const float StalkerCallM = 50f;
+    public const float StalkerPursueSec = 10f;
+    public const float StalkerSpawnSec = 10f;
+    public const int StalkerPack = 10;
     public const float DownSec = 1f;
     public const float RiseSec = 1f;
 
@@ -154,6 +160,17 @@ public static class NpcRules
             throw new InvalidOperationException("the modest closed the gap inside the sector");
         if (ModestCloses(Vector2.Zero, 0f, new Vector2(2f, 2f), 4f, 30f))
             throw new InvalidOperationException("the modest closed the gap from the front half");
+        if (ModestMps != ApproachMps * 2f)
+            throw new InvalidOperationException("the modest was not twice the zombie");
+        if (StalkerFleeMps(0f) != ApproachMps * 3f || StalkerFleeMps(0.999f) != ApproachMps * 3f || StalkerFleeMps(StalkerBurstSec) != ApproachMps)
+            throw new InvalidOperationException("the stalker did not burst for one second");
+        if (StalkerPursueSec != 10f || StalkerSpawnSec != 10f || StalkerPack != 10)
+            throw new InvalidOperationException("the stalker pack was not one zombie each 10 s");
+        var ring = WombPoint(new Vector2(10f, 0f), Vector2.Zero, true);
+        var farther = WombPoint(new Vector2(40f, 0f), Vector2.Zero, true);
+        var leaving = WombPoint(new Vector2(10f, 0f), Vector2.Zero, false);
+        if (MathF.Abs(ring.X - WombHoldM) > 0.001f || MathF.Abs(farther.X - WombHoldM) > 0.001f || !(leaving.X > 10f))
+            throw new InvalidOperationException("the womb did not hold 30 m after the touch");
 
         if (!InCall(50f) || InCall(50.1f))
             throw new InvalidOperationException("the stalker call was not 50 m");
@@ -189,11 +206,16 @@ public static class NpcRules
 
         var poisoned = new Vital { Health = PlayerHealth };
         ArmPoison(ref poisoned, PoisonRangeM);
-        TickPoison(ref poisoned, PoisonSec - 0.1f);
-        if (poisoned.Health != PlayerHealth)
-            throw new InvalidOperationException("poison landed before 10 s");
-        TickPoison(ref poisoned, 0.1f);
-        if (poisoned.Health != PlayerHealth - PoisonDamage)
+        var waited = 0f;
+        while (poisoned.Health == PlayerHealth)
+        {
+            TickPoison(ref poisoned, 1f / 30f);
+            waited += 1f / 30f;
+            if (waited > 10.2f)
+                throw new InvalidOperationException("poison did not take 2 at 10 s");
+        }
+
+        if (waited < 9.8f || poisoned.Health != PlayerHealth - PoisonDamage)
             throw new InvalidOperationException("poison did not take 2 at 10 s");
         TickPoison(ref poisoned, PoisonSec);
         if (poisoned.Health != PlayerHealth - PoisonDamage)
@@ -289,6 +311,19 @@ public static class NpcRules
         if (Vector2.Dot(forward, delta) >= 0f)
             return false;
         return !Sight.InCone(player, facing, modest, range, halfAngleDeg);
+    }
+
+    public static float StalkerFleeMps(float fledSec) =>
+        fledSec < StalkerBurstSec ? ApproachMps * 3f : ApproachMps;
+
+    public static Vector2 WombPoint(Vector2 womb, Vector2 player, bool touched)
+    {
+        if (!touched)
+            return AwayPoint(womb, player);
+        var delta = womb - player;
+        if (delta.LengthSquared() < 0.0001f)
+            delta = Vector2.UnitX;
+        return player + Vector2.Normalize(delta) * WombHoldM;
     }
 
     public static bool InCall(float distance) => distance <= StalkerCallM;

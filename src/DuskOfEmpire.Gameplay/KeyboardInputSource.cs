@@ -7,8 +7,24 @@ namespace DuskOfEmpire.Gameplay;
 
 public sealed class KeyboardInputSource : IInputSource
 {
+    static KeyboardInputSource()
+    {
+        var src = new KeyboardInputSource();
+        src.Keep(true);
+        if (!src.Current.Fire)
+            throw new InvalidOperationException("a click between ticks was dropped");
+        src.Spent();
+        src.Keep(false);
+        if (src.Current.Fire)
+            throw new InvalidOperationException("a spent click fired again");
+    }
+
     private KeyboardState _keys;
     private MouseState _mouse;
+    private bool _fire;
+    private bool _kick;
+    private bool _primary;
+    private bool _secondary;
 
     public InputFrame Current { get; private set; }
 
@@ -25,15 +41,27 @@ public sealed class KeyboardInputSource : IInputSource
             move.X += 1f;
         if (keys.IsKeyDown(Keys.A))
             move.X -= 1f;
-        Current = new InputFrame(
-            move,
-            aimWorld,
-            Edge(prefs.FireButton, keys, mouse),
-            Edge(prefs.KickKey, keys, mouse),
-            Edge(prefs.PrimaryKey, keys, mouse),
-            Edge(prefs.SecondaryKey, keys, mouse));
+        _fire |= Edge(prefs.FireButton, keys, mouse);
+        _kick |= Edge(prefs.KickKey, keys, mouse);
+        _primary |= Edge(prefs.PrimaryKey, keys, mouse);
+        _secondary |= Edge(prefs.SecondaryKey, keys, mouse);
+        Current = new InputFrame(move, aimWorld, _fire, _kick, _primary, _secondary);
         _keys = keys;
         _mouse = mouse;
+    }
+
+    public void Spent()
+    {
+        _fire = false;
+        _kick = false;
+        _primary = false;
+        _secondary = false;
+    }
+
+    private void Keep(bool edge)
+    {
+        _fire |= edge;
+        Current = new InputFrame(default, default, _fire, false, false, false);
     }
 
     private bool Edge(string name, KeyboardState keys, MouseState mouse) =>

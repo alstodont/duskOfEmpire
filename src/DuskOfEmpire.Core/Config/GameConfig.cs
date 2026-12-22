@@ -2,11 +2,11 @@ namespace DuskOfEmpire.Core.Config;
 
 public sealed class MemorySection
 {
-    public float MemoryClearSec { get; set; } = 15f;
+    public float MemoryClearSec { get; set; } = 20f;
     public float MemoryLightSec { get; set; } = 30f;
     public float MemoryStrongSec { get; set; } = 45f;
-    public float MemorySilhouetteSec { get; set; } = 55f;
-    public float MemoryClassShiftSec { get; set; } = 20f;
+    public float MemorySilhouetteSec { get; set; } = 45f;
+    public float MemoryClassShiftSec { get; set; } = 5f;
 }
 
 public sealed class PvpveSection;
@@ -59,7 +59,7 @@ public sealed class GameConfig
     public float KickDamage { get; init; } = 1f;
     public float PlayerMassKg { get; init; } = 80f;
     public float CrateMassKg { get; init; } = 15f;
-    public float NearSightM { get; init; } = 0.5f;
+    public float NearSightM { get; init; } = 0.75f;
     public float PrimaryRangeM { get; init; } = 12f;
     public float SecondaryRangeM { get; init; } = 6f;
 }

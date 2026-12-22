@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using DuskOfEmpire.Core.Config;
 using DuskOfEmpire.Core.Map;
+using DuskOfEmpire.Core.Math;
 using DuskOfEmpire.Core.Sim;
 using DuskOfEmpire.Debug;
 using DuskOfEmpire.Gameplay;
@@ -18,11 +19,15 @@ public sealed class Game1 : Game
     // shortcut: drop leftover time above 5 steps per frame until hitch budget is measured
     private const int MaxStepsPerFrame = 5;
 
+    private bool _lampOn = true;
+    private KeyboardState _lampKeys;
+
     private static readonly string Version =
         typeof(Game1).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
         ?? "0.1.0";
 
     private readonly GraphicsDeviceManager _graphics;
+    private readonly List<Aabb> _shade = new();
     private readonly string _dataRoot;
     private readonly KeyboardInputSource _input = new();
     private readonly Camera2D _camera = new();
@@ -75,8 +80,12 @@ public sealed class Game1 : Game
 
     protected override void Update(GameTime gameTime)
     {
-        if (Keyboard.GetState().IsKeyDown(Keys.Escape))
+        var keys = Keyboard.GetState();
+        if (keys.IsKeyDown(Keys.Escape))
             Exit();
+        if (keys.IsKeyDown(Keys.F) && !_lampKeys.IsKeyDown(Keys.F))
+            _lampOn = !_lampOn;
+        _lampKeys = keys;
         if (_client is null || _prefs is null || _renderer is null)
             return;
 
@@ -106,6 +115,8 @@ public sealed class Game1 : Game
 
         if (steps == MaxStepsPerFrame)
             _accumulator = 0f;
+        if (steps > 0)
+            _input.Spent();
 
         base.Update(gameTime);
     }
@@ -123,6 +134,7 @@ public sealed class Game1 : Game
         var arms = _client.Host.PlayerArms;
         var vital = _client.Host.PlayerVital;
         _camera.LookAt(pose.Position);
+        FillShade();
         _memory.Advance(
             (float)gameTime.ElapsedGameTime.TotalSeconds,
             pose.Position,
@@ -130,7 +142,13 @@ public sealed class Game1 : Game
             _client.Host.Match,
             _client.Host.Colliders,
             _maps.File.Views,
-            _maps.File.CellSizeM);
+            _maps.File.CellSizeM,
+            _shade,
+            _client.Host.Bodies,
+            arms.ShowShot,
+            arms.ShotFrom,
+            arms.ShotTo,
+            _lampOn);
         _renderer.Render(new RenderContext
         {
             PlayerPosition = pose.Position,
@@ -142,7 +160,9 @@ public sealed class Game1 : Game
             NearSightM = _client.Host.Match.NearSightM,
             StanceRangeM = _client.Host.Match.StanceRangeM,
             StanceHalfAngleDeg = _client.Host.Match.StanceHalfAngleDeg,
+            LampOn = _lampOn,
             ShowShot = arms.ShowShot,
+            ShotFrom = arms.ShotFrom,
             ShotTo = arms.ShotTo,
             ShowKick = arms.ShowKick,
             KickTo = arms.KickTo,
@@ -158,6 +178,14 @@ public sealed class Game1 : Game
             ShotFlying = arms.ShotFlying,
             Cabinet = _client.Host.Cabinet,
             CabinetHalf = _client.Host.CabinetHalf,
+            PlayerFlashing = arms.Flashing,
+            PlayerFlashTime = arms.FlashTime,
+            PlayerKicking = arms.KickPlaying,
+            PlayerKickTime = arms.KickTime,
+            PlayerDown = vital.Down,
+            PlayerRise = vital.Rise,
+            Allies = System.Array.Empty<System.Numerics.Vector2>(),
+            Blocks = _shade,
         });
         _overlay.Draw(
             gameTime,
@@ -172,6 +200,25 @@ public sealed class Game1 : Game
             () => _memory.PlacePhantom(),
             kind => _client.Host.Place(kind));
         base.Draw(gameTime);
+    }
+
+    private void FillShade()
+    {
+        _shade.Clear();
+        foreach (var collider in _client!.Host.Colliders)
+            _shade.Add(collider.Bounds);
+        var half = _client.Host.CabinetHalf;
+        var player = _client.Host.PlayerPose.Position;
+        if (half.X > 0f
+            && !HouseView.RoofCovers(_maps!.File.Views, _client.Host.Cabinet, player, _client.Host.Match.RoofHideRadiusM))
+            _shade.Add(Aabb.FromCenter(_client.Host.Cabinet, half));
+        foreach (var body in _client.Host.Bodies)
+        {
+            if (_memory!.StageAt(body.Position) == MemoryRules.Unseen)
+                continue;
+            var bodyHalf = NpcRules.Half(body.Kind);
+            _shade.Add(Aabb.FromCenter(body.Position, new System.Numerics.Vector2(bodyHalf, bodyHalf)));
+        }
     }
 
     protected override void UnloadContent()

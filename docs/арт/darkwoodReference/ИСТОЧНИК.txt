@@ -1,0 +1,10 @@
+Референс взгляда Darkwood. Права у Acid Wizard Studio. В игру duskOfEmpire эти файлы не входят.
+
+scenes/dw_scr1.png … dw_scr8.png — скриншоты пресс-кита https://www.darkwoodgame.com/presskit/
+concept/CA_deep_final_HD.png, CA_tank_final_HD.png, CA_witch_final_HD.png — концепты того же пресс-кита.
+Остальные кадры — модели и скетчи Darkwood Wiki, https://darkwood.fandom.com/
+
+characters — герой и NPC в кадре.
+creatures — твари. Файлы Creatures *.png по 64 px — иконки бестиария, не крупный кадр модели.
+scenes — комнаты, убежища и пресс-кадры.
+concept — концепт и скетчи.

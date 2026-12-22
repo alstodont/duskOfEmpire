@@ -12,6 +12,12 @@ public enum Surface : byte
 public static class FrameRules
 {
     public const float ViewSpanM = 18f;
+
+    // the player is centered; the short side is ViewSpanM, so the gaze ends at 9 m
+    public const float GazeRangeM = 9f;
+
+    // the short side of the 1920×1080 frame, four times, is the art scale
+    public static float PixelsPerMeter => 4f * (1080f / ViewSpanM);
     public const float TracerRadiusM = 0.5f;
     public const float MaxCycles = 2f;
     public const int GrassTufts = 4;
@@ -21,7 +27,7 @@ public static class FrameRules
 
     static FrameRules()
     {
-        if (ViewSpanM != 18f || TracerRadiusM != 0.5f)
+        if (ViewSpanM != 18f || GazeRangeM * 2f != ViewSpanM || TracerRadiusM != 0.5f)
             throw new InvalidOperationException("the frame span or the tracer radius drifted");
         if (Side(0f, 9f) != 0f)
             throw new InvalidOperationException("the center showed a side face");
@@ -50,11 +56,31 @@ public static class FrameRules
         if (!Grayer(118, 118, 120, Swatch(Surface.Plaster, 0, 0)) || !Grayer(118, 118, 120, Swatch(Surface.Wood, 0, 0)))
             throw new InvalidOperationException("a person was not grayer than plaster and wood");
 
-        for (var stage = 0; stage < 3; stage++)
+        for (var stage = 0; stage < 4; stage++)
         {
             if (Fog(stage + 1) <= Fog(stage) || Dark(stage + 1) <= Dark(stage))
                 throw new InvalidOperationException("a later memory stage was not foggier and darker");
         }
+
+        MemoryTint(MemoryRules.Gone, true, out _, out var wallDark);
+        MemoryTint(MemoryRules.Gone, false, out _, out var floorDark);
+        if (!(wallDark < floorDark))
+            throw new InvalidOperationException("level 4 hid the wall with the floor");
+        MemoryTint(MemoryRules.Unseen, false, out _, out var unseen);
+        if (!(unseen > Dark(1)))
+            throw new InvalidOperationException("an unseen cell was brighter than level 1");
+        if (BodyDark(MemoryRules.Clear) != 0f)
+            throw new InvalidOperationException("a body inside the cone was fogged");
+        for (var stage = 1; stage <= 4; stage++)
+        {
+            MemoryTint(stage, false, out _, out var floor);
+            var body = BodyDark(stage);
+            if (!(body > floor) || body >= 1f)
+                throw new InvalidOperationException("a body outside the cone was not darker than the floor");
+        }
+
+        if (!(BodyDark(MemoryRules.Unseen) > unseen) || BodyDark(MemoryRules.Unseen) >= 1f)
+            throw new InvalidOperationException("an unseen body was not darker than the floor");
 
         if (GrassTufts >= CobbleCells(ViewSpanM))
             throw new InvalidOperationException("grass was as common as the cobbles");
@@ -99,18 +125,45 @@ public static class FrameRules
     public static float Fog(int stage) => stage switch
     {
         0 => 0f,
-        1 => 0.35f,
-        2 => 0.7f,
-        _ => 0.92f,
+        1 => 0.22f,
+        2 => 0.48f,
+        3 => 0.68f,
+        _ => 0.9f,
     };
 
     public static float Dark(int stage) => stage switch
     {
         0 => 0f,
-        1 => 0.12f,
-        2 => 0.4f,
-        _ => 0.72f,
+        1 => 0.08f,
+        2 => 0.28f,
+        3 => 0.5f,
+        _ => 0.82f,
     };
+
+    public static float BodyDark(int stage)
+    {
+        if (stage == MemoryRules.Clear)
+            return 0f;
+        MemoryTint(stage, false, out _, out var floor);
+        var body = floor + 0.16f;
+        return body > 0.94f ? 0.94f : body;
+    }
+
+    public static void MemoryTint(int stage, bool wall, out float fog, out float dark)
+    {
+        if (stage == MemoryRules.Unseen)
+        {
+            fog = 0.45f;
+            dark = wall ? 0.55f : 0.82f;
+            return;
+        }
+
+        var index = stage < 0 ? 0 : stage > 4 ? 4 : stage;
+        fog = Fog(index);
+        dark = Dark(index);
+        if (wall && stage == MemoryRules.Gone)
+            dark = 0.35f;
+    }
 
     public static int CobbleCells(float span) => (int)(span * span);
 

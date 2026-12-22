@@ -36,9 +36,46 @@ public sealed class OpeningView
 
 public sealed class HouseView
 {
+    static HouseView()
+    {
+        var house = new HouseView
+        {
+            CellSizeM = 1f,
+            Contour = [new(0f, 0f), new(4f, 0f), new(4f, 4f), new(0f, 4f)],
+            Openings = Array.Empty<OpeningView>(),
+        };
+        var houses = new[] { house };
+        if (!house.RoofShown(new Vector2(2f, -5f), 1.5f) || !RoofCovers(houses, new Vector2(2f, 2f), new Vector2(2f, -5f), 1.5f))
+            throw new InvalidOperationException("the roof did not cover the interior");
+        if (house.RoofShown(new Vector2(2f, 2f), 1.5f) || RoofCovers(houses, new Vector2(2f, 2f), new Vector2(2f, 2f), 1.5f))
+            throw new InvalidOperationException("the roof covered the interior while the player was inside");
+        if (house.RoofShown(new Vector2(2f, -1f), 1.5f) || RoofCovers(houses, new Vector2(2f, 2f), new Vector2(2f, -1f), 1.5f))
+            throw new InvalidOperationException("the roof stayed up beside the wall");
+        if (RoofCovers(houses, new Vector2(2f, -3f), new Vector2(2f, -5f), 1.5f))
+            throw new InvalidOperationException("the roof covered the street");
+    }
+
     public required float CellSizeM { get; init; }
     public required Vector2[] Contour { get; init; }
     public required IReadOnlyList<OpeningView> Openings { get; init; }
+
+    public bool RoofShown(Vector2 player, float roofHideRadiusM) =>
+        !Contains(player) && DistanceToWall(player) >= roofHideRadiusM;
+
+    public static bool RoofCovers(IReadOnlyList<HouseView>? houses, Vector2 point, Vector2 player, float roofHideRadiusM)
+    {
+        if (houses == null)
+            return false;
+        for (var i = 0; i < houses.Count; i++)
+        {
+            var house = houses[i];
+            if (!house.Contains(point))
+                continue;
+            return house.RoofShown(player, roofHideRadiusM);
+        }
+
+        return false;
+    }
 
     public bool Contains(Vector2 point)
     {

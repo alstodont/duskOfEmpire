@@ -18,18 +18,43 @@ public sealed class PrimitivesRenderer : IDisposable
         _batch = new SpriteBatch(device);
     }
 
-    public void Begin(Matrix view) =>
-        // The camera scale is negative on Y, so the default cull drops every quad.
+    public void Begin(Matrix view, BlendState? blend = null)
+    {
+        // The camera scale is negative on Y. The sprite pass puts the cull back, so set it after Begin.
         _batch.Begin(
-            rasterizerState: RasterizerState.CullNone,
-            samplerState: SamplerState.LinearClamp,
-            transformMatrix: view);
+            SpriteSortMode.Immediate,
+            blend ?? BlendState.AlphaBlend,
+            SamplerState.PointClamp,
+            DepthStencilState.None,
+            RasterizerState.CullNone,
+            null,
+            view);
+        _batch.GraphicsDevice.RasterizerState = RasterizerState.CullNone;
+    }
 
     public void DrawAabb(Aabb box, Color color)
     {
         var position = new XnaVec2(box.Min.X, box.Min.Y);
         var scale = new XnaVec2(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y);
         _batch.Draw(_pixel, position, null, color, 0f, XnaVec2.Zero, scale, SpriteEffects.None, 0f);
+    }
+
+    public void DrawTexture(Texture2D texture, Aabb box, Rectangle source, Color color)
+    {
+        var w = box.Max.X - box.Min.X;
+        var h = box.Max.Y - box.Min.Y;
+        if (w <= 0f || h <= 0f || source.Width <= 0 || source.Height <= 0)
+            return;
+        _batch.Draw(
+            texture,
+            new XnaVec2(box.Min.X, box.Min.Y),
+            source,
+            color,
+            0f,
+            XnaVec2.Zero,
+            new XnaVec2(w / source.Width, h / source.Height),
+            SpriteEffects.None,
+            0f);
     }
 
     public void DrawLine(SimVec2 from, SimVec2 to, float thickness, Color color)
@@ -55,10 +80,7 @@ public sealed class PrimitivesRenderer : IDisposable
 
     public void DrawFullscreen(Texture2D texture, Effect? effect = null, BlendState? blend = null)
     {
-        if (effect is null && blend is null)
-            _batch.Begin(samplerState: SamplerState.LinearClamp);
-        else
-            _batch.Begin(blendState: blend ?? BlendState.Opaque, samplerState: SamplerState.PointClamp, effect: effect);
+        _batch.Begin(blendState: blend ?? BlendState.Opaque, samplerState: SamplerState.PointClamp, effect: effect);
         _batch.Draw(texture, texture.GraphicsDevice.Viewport.Bounds, Color.White);
         _batch.End();
     }

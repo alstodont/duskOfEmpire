@@ -37,6 +37,7 @@ public sealed class HostWorld : ISimClock, IDisposable
         _player.Set(new Arms());
         _player.Set(new Vital { Health = NpcRules.PlayerHealth });
         _collision = new SpatialCollision(4f);
+        AddBases();
         foreach (var collider in map.Colliders)
             AddSolid(collider.Bounds);
         _passage = new Passage { Center = new Vector2(6f, 0.9f), Half = new Vector2(0.45f, 0.4f) };
@@ -53,6 +54,17 @@ public sealed class HostWorld : ISimClock, IDisposable
     public Pose PlayerPose => _world.Get<Pose>(_player);
     public Arms PlayerArms => _world.Get<Arms>(_player);
     public Vital PlayerVital => _world.Get<Vital>(_player);
+
+    public int HealthOf(NpcKind kind)
+    {
+        var health = -1;
+        _world.Query(in _bodiesQuery, (ref Npc npc) =>
+        {
+            if (npc.Kind == kind)
+                health = npc.Health;
+        });
+        return health;
+    }
     public Vector2 Cabinet => _passage.Center;
     public Vector2 CabinetHalf => _passage.Half;
 
@@ -82,6 +94,7 @@ public sealed class HostWorld : ISimClock, IDisposable
             PrimaryRangeM = Match.PrimaryRangeM,
             SecondaryRangeM = Match.SecondaryRangeM,
             KickDamage = Match.KickDamage,
+            Walls = _colliders,
         };
         foreach (var system in _systems)
             system.Update(in ctx);
@@ -105,6 +118,14 @@ public sealed class HostWorld : ISimClock, IDisposable
             return;
         Place(kind, Side(kind), ref _slot[index]);
     }
+
+    private static float SpeedOf(in Npc npc) => npc.Kind switch
+    {
+        NpcKind.Beast => NpcRules.BeastMps,
+        NpcKind.Modest => NpcRules.ModestMps,
+        NpcKind.Stalker when npc.Health < NpcRules.StalkerHealth => NpcRules.StalkerFleeMps(npc.Flee),
+        _ => NpcRules.ApproachMps,
+    };
 
     private static float Side(NpcKind kind) => kind switch
     {
@@ -158,8 +179,36 @@ public sealed class HostWorld : ISimClock, IDisposable
                 npc.Travel,
                 npc.Clip,
                 npc.ShotFlying,
-                npc.ShotFrom + npc.ShotDir * npc.ShotTraveled));
+                npc.ShotFrom + npc.ShotDir * npc.ShotTraveled,
+                npc.ClipTime,
+                npc.Flashing,
+                npc.ShotWait,
+                npc.Health,
+                SpeedOf(npc),
+                npc.Look));
         });
+    }
+
+    private void AddBases()
+    {
+        var boxes = StreetBases.Boxes;
+        for (var i = 0; i < boxes.Length; i++)
+            AddSolid(boxes[i]);
+        var half = new Vector2(0.05f, 0.05f);
+        for (var i = 0; i < boxes.Length; i++)
+        {
+            var box = boxes[i];
+            var center = (box.Min + box.Max) * 0.5f;
+            var from = new Vector2(box.Min.X - 1f, center.Y);
+            var hit = _collision.Cast(from, Vector2.UnitX, 4f);
+            if (hit > box.Min.X - from.X + 0.001f)
+                throw new InvalidOperationException("a shot crossed a street base");
+            var pos = from;
+            for (var n = 0; n < 40; n++)
+                pos = _collision.Move(pos, half, new Vector2(0.1f, 0f));
+            if (pos.X + half.X > box.Min.X + 0.001f)
+                throw new InvalidOperationException("a body walked through a street base");
+        }
     }
 
     private void AddSolid(Aabb box)

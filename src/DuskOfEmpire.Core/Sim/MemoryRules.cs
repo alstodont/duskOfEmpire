@@ -10,58 +10,68 @@ public static class MemoryRules
     public const int Strong = 2;
     public const int Silhouette = 3;
     public const int Gone = 4;
+    public const int Unseen = 5;
     public const float CellM = 0.25f;
+    public const float ShotStripM = 0.5f;
 
     static MemoryRules()
     {
-        if (Stage(0f, 15f, 30f, 45f, 55f, 20f, false) != Clear)
-            throw new InvalidOperationException("age 0 was not clear");
-        if (Stage(14.9f, 15f, 30f, 45f, 55f, 20f, false) != Clear)
-            throw new InvalidOperationException("age under 15 was not clear");
-        if (Stage(15f, 15f, 30f, 45f, 55f, -20f, false) != Light)
-            throw new InvalidOperationException("a class shift applied before a class was chosen");
-        if (Stage(30f, 15f, 30f, 45f, 55f, 20f, false) != Strong)
-            throw new InvalidOperationException("age 30 was not strong");
-        if (Stage(45f, 15f, 30f, 45f, 55f, 20f, false) != Silhouette)
-            throw new InvalidOperationException("age 45 was not a silhouette");
-        if (Stage(54.9f, 15f, 30f, 45f, 55f, 20f, false) != Silhouette)
-            throw new InvalidOperationException("age under 55 was already gone");
-        if (Stage(55f, 15f, 30f, 45f, 55f, 20f, false) != Gone)
-            throw new InvalidOperationException("age 55 still drew the skeleton");
-        if (Boundary(15f, 20f, false) != 15f)
-            throw new InvalidOperationException("the stored shift changed a boundary");
-        if (Boundary(15f, 20f, true) != 35f)
-            throw new InvalidOperationException("a chosen class did not shift the boundary");
-        if (Boundary(10f, -20f, true) != 0f)
-            throw new InvalidOperationException("a shifted boundary dropped below zero");
+        if (Stage(0f, 20f, 30f, 45f, 5f, false) != Light)
+            throw new InvalidOperationException("a fresh look was not level 1");
+        if (Stage(19.9f, 20f, 30f, 45f, 5f, false) != Light)
+            throw new InvalidOperationException("age under 20 left level 1");
+        if (Stage(20f, 20f, 30f, 45f, 5f, false) != Strong)
+            throw new InvalidOperationException("age 20 was not level 2");
+        if (Stage(30f, 20f, 30f, 45f, 5f, false) != Silhouette)
+            throw new InvalidOperationException("age 30 was not level 3");
+        if (Stage(44.9f, 20f, 30f, 45f, 5f, false) != Silhouette)
+            throw new InvalidOperationException("age under 45 was already level 4");
+        if (Stage(45f, 20f, 30f, 45f, 5f, false) != Gone)
+            throw new InvalidOperationException("age 45 was not level 4");
+        if (Stage(15f, 20f, 30f, 45f, 5f, false) != Light)
+            throw new InvalidOperationException("the tank shift applied before a class was chosen");
+        if (Stage(14.9f, 20f, 30f, 45f, 5f, true) != Light)
+            throw new InvalidOperationException("the tank left level 1 early");
+        if (Stage(15f, 20f, 30f, 45f, 5f, true) != Strong)
+            throw new InvalidOperationException("the tank did not start level 2 at 15 s");
+        if (Stage(24.9f, 20f, 30f, 45f, 5f, true) != Strong)
+            throw new InvalidOperationException("the tank left level 2 early");
+        if (Stage(25f, 20f, 30f, 45f, 5f, true) != Silhouette)
+            throw new InvalidOperationException("the tank did not start level 3 at 25 s");
+        if (Stage(39.9f, 20f, 30f, 45f, 5f, true) != Silhouette)
+            throw new InvalidOperationException("the tank left level 3 early");
+        if (Stage(40f, 20f, 30f, 45f, 5f, true) != Gone)
+            throw new InvalidOperationException("the tank did not start level 4 at 40 s");
+        var wild = 0;
+        for (var roll = 0; roll < 100; roll++)
+        {
+            if (PhantomWanders(roll))
+                wild++;
+        }
+
+        if (wild != 5 || PhantomWanders(5))
+            throw new InvalidOperationException("the wandering phantom was not 5 in 100");
     }
 
-    public static int Stage(
-        float age,
-        float clear,
-        float light,
-        float strong,
-        float silhouette,
-        float classShift,
-        bool classChosen)
+    public static int Stage(float age, float first, float second, float third, float tankShift, bool tank)
     {
-        clear = Boundary(clear, classShift, classChosen);
-        light = Boundary(light, classShift, classChosen);
-        strong = Boundary(strong, classShift, classChosen);
-        silhouette = Boundary(silhouette, classShift, classChosen);
-        if (age < clear)
-            return Clear;
-        if (age < light)
+        if (tank && tankShift > 0f)
+        {
+            first = MathF.Max(0f, first - tankShift);
+            second = MathF.Max(0f, second - tankShift);
+            third = MathF.Max(0f, third - tankShift);
+        }
+
+        if (age < first)
             return Light;
-        if (age < strong)
+        if (age < second)
             return Strong;
-        if (age < silhouette)
+        if (age < third)
             return Silhouette;
         return Gone;
     }
 
-    public static float Boundary(float seconds, float classShift, bool classChosen) =>
-        classChosen ? MathF.Max(0f, seconds + classShift) : seconds;
+    public static bool PhantomWanders(int roll) => roll < 5;
 }
 
 public static class MemoryGrid

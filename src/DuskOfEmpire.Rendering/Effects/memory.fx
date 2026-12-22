@@ -9,6 +9,8 @@
 
 float4x4 MatrixTransform;
 float2 PixelSize;
+float BlurTexels = 8;
+float PremulTap = 0;
 
 texture Texture;
 sampler TextureSampler = sampler_state
@@ -103,11 +105,65 @@ float4 PS(VSOut input) : COLOR
     return float4(24.0 / 255.0, 22.0 / 255.0, 28.0 / 255.0, 1);
 }
 
+float4 SampleTap(float2 uv)
+{
+    float4 t = tex2D(TextureSampler, uv);
+    return float4(lerp(t.rgb, t.rgb * t.a, PremulTap), t.a);
+}
+
+float4 Soft(float2 uv)
+{
+    float2 px = PixelSize * BlurTexels;
+    float2 wide = px * 2;
+    float4 acc = SampleTap(uv) * 0.20;
+    acc += SampleTap(uv + float2(px.x, 0)) * 0.10;
+    acc += SampleTap(uv + float2(-px.x, 0)) * 0.10;
+    acc += SampleTap(uv + float2(0, px.y)) * 0.10;
+    acc += SampleTap(uv + float2(0, -px.y)) * 0.10;
+    acc += SampleTap(uv + float2(px.x, px.y)) * 0.05;
+    acc += SampleTap(uv + float2(-px.x, px.y)) * 0.05;
+    acc += SampleTap(uv + float2(px.x, -px.y)) * 0.05;
+    acc += SampleTap(uv + float2(-px.x, -px.y)) * 0.05;
+    acc += SampleTap(uv + float2(wide.x, 0)) * 0.05;
+    acc += SampleTap(uv + float2(-wide.x, 0)) * 0.05;
+    acc += SampleTap(uv + float2(0, wide.y)) * 0.05;
+    acc += SampleTap(uv + float2(0, -wide.y)) * 0.05;
+    return acc;
+}
+
+float4 PSBody(VSOut input) : COLOR
+{
+    return Soft(input.Tex);
+}
+
+float4 PSSprite(VSOut input) : COLOR
+{
+    return Soft(input.Tex) * input.Color;
+}
+
 technique Memory
 {
     pass Pass0
     {
         VertexShader = compile VS_SHADERMODEL VS();
         PixelShader = compile PS_SHADERMODEL PS();
+    }
+}
+
+technique Body
+{
+    pass Pass0
+    {
+        VertexShader = compile VS_SHADERMODEL VS();
+        PixelShader = compile PS_SHADERMODEL PSBody();
+    }
+}
+
+technique Sprite
+{
+    pass Pass0
+    {
+        VertexShader = compile VS_SHADERMODEL VS();
+        PixelShader = compile PS_SHADERMODEL PSSprite();
     }
 };

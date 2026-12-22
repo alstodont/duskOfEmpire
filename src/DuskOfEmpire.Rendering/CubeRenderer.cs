@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using SimVec2 = System.Numerics.Vector2;
 using Microsoft.Xna.Framework.Graphics;
@@ -11,30 +12,122 @@ namespace DuskOfEmpire.Rendering;
 public sealed class CubeRenderer : IRenderSystem, IDisposable
 {
     private static readonly Color Background = new(24, 22, 28);
+    private const int MaxRim = 192;
+
+    static CubeRenderer()
+    {
+        var blocks = new[] { new Aabb(new SimVec2(1.5f, -0.4f), new SimVec2(2.2f, 0.4f)) };
+        var rim = new SimVec2[MaxRim];
+        var n = FillRim(SimVec2.Zero, 0f, 0.5f, 5f, blocks, rim);
+        var hit = false;
+        var gap = false;
+        for (var i = 0; i < n; i++)
+        {
+            if (rim[i].X > 1.45f && rim[i].X < 1.55f && MathF.Abs(rim[i].Y) < 0.35f)
+                hit = true;
+        }
+
+        var door = new[]
+        {
+            new Aabb(new SimVec2(2f, 0.35f), new SimVec2(2.2f, 2f)),
+            new Aabb(new SimVec2(2f, -2f), new SimVec2(2.2f, -0.35f)),
+        };
+        n = FillRim(SimVec2.Zero, 0f, 0.4f, 5f, door, rim);
+        for (var i = 0; i < n; i++)
+        {
+            if (MathF.Abs(rim[i].Y) < 0.05f && rim[i].X > 4.5f)
+                gap = true;
+        }
+
+        if (!hit)
+            throw new InvalidOperationException("the lantern crossed the cabinet silhouette");
+        if (!gap)
+            throw new InvalidOperationException("the doorway pinched the lantern");
+        if (Fall(true, 0f, 5f) <= Fall(true, 5f, 5f) || Fall(true, 5f, 5f) != 0f)
+            throw new InvalidOperationException("the lantern did not fade to the rim");
+        if (Fall(true, 2f, 5f) <= Fall(false, 2f, 5f))
+            throw new InvalidOperationException("the lamp edge was harder than the lantern");
+        if (StrongLight.R <= WeakLight.R || StrongLight.G <= WeakLight.G)
+            throw new InvalidOperationException("the lantern was not the strongest light");
+        if (StrongLight.R < 64)
+            throw new InvalidOperationException("the lantern left the cone dark");
+        if (ArtLibrary.GroundPeak + StrongLight.R > 255)
+            throw new InvalidOperationException("the cone flattened the floor paint");
+        var inside = Darken(new Color(180, 140, 90), 0);
+        var outside = Darken(new Color(180, 140, 90), 2);
+        if (inside.R != 180 || inside.G != 140 || outside.R >= inside.R || outside.B >= inside.B)
+            throw new InvalidOperationException("the street outside the cone lost its paint");
+        var body = BodyColor(new Color(180, 140, 90), 2);
+        if (body.R >= outside.R || body.G >= outside.G)
+            throw new InvalidOperationException("the body outside the cone was not darker than the floor");
+        var unseen = GroundTint(new Color(180, 140, 90), MemoryRules.Unseen);
+        var other = GroundTint(new Color(120, 90, 50), MemoryRules.Unseen);
+        if (unseen.R < 70 || unseen.R == other.R)
+            throw new InvalidOperationException("an unseen cell replaced the paint with a black rectangle");
+        if (GroundTint(new Color(180, 140, 90), 1).R <= GroundTint(new Color(180, 140, 90), 3).R)
+            throw new InvalidOperationException("seen ground did not darken by stage");
+    }
+
+    private static readonly Color StrongLight = new(96, 64, 24);
+    private static readonly Color WeakLight = new(36, 26, 16);
 
     private readonly GraphicsDevice _device;
     private readonly PrimitivesRenderer _primitives;
+    private readonly ArtLibrary _art;
+    private readonly FigureDrawer _figures;
     private readonly Camera2D _camera;
     private readonly ViewTargets _targets;
+    private readonly BasicEffect _fill;
+    private readonly List<Aabb> _occluders = new();
+    private readonly SimVec2[] _rim = new SimVec2[MaxRim];
+    private readonly VertexPositionColor[] _fan = new VertexPositionColor[MaxRim + 1];
+    private readonly short[] _fanIndex = FanIndices(MaxRim - 1);
+    private static readonly float[] Angles = new float[MaxRim];
+    private readonly short[] _quad = [0, 1, 2, 0, 2, 3];
+    private readonly List<VertexPositionColorTexture> _tiles = new();
+    private readonly List<short> _tileIndex = new();
+    private Texture2D? _tileTex;
     private Effect? _memory;
     private Effect? _light;
+    private int _pass;
 
     public CubeRenderer(GraphicsDevice device, Camera2D camera)
     {
         _device = device;
         _camera = camera;
         _primitives = new PrimitivesRenderer(device);
+        _art = new ArtLibrary(device);
+        _figures = new FigureDrawer(device, _art);
         _targets = new ViewTargets();
+        _fill = new BasicEffect(device)
+        {
+            VertexColorEnabled = true,
+            LightingEnabled = false,
+            TextureEnabled = false,
+        };
     }
 
     public ViewTargets Targets => _targets;
+
+    public Aabb TableBlock
+    {
+        get
+        {
+            var tex = _art.Open("table/body/0.png");
+            if (tex == null)
+                return default;
+            var half = new SimVec2(tex.Width, tex.Height) / ArtLibrary.PixelsPerMeter * 0.5f;
+            return Aabb.FromCenter(Shade.TableAt, half);
+        }
+    }
 
     public void BindEffects(Effect memory, Effect light)
     {
         _memory = memory ?? throw new ArgumentNullException(nameof(memory));
         _light = light ?? throw new ArgumentNullException(nameof(light));
-        if (_memory.CurrentTechnique is null || _light.CurrentTechnique is null)
+        if (_memory.Techniques["Body"] is null || _memory.Techniques["Sprite"] is null || _light.CurrentTechnique is null)
             throw new InvalidOperationException("effect stub has no technique");
+        _figures.Bind(_memory);
     }
 
     public void Resize(int width, int height) => _targets.Resize(_device, width, height);
@@ -49,159 +142,59 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         if (ctx.Memory is null)
             throw new InvalidOperationException("client memory is missing");
 
-        // shortcut: memory.fx was replacing the skeleton with the clear color, so stages are applied on the quads
         var view = _camera.View(_device.Viewport.Width, _device.Viewport.Height);
-        ClearTarget(_targets.Scene);
         ClearTarget(_targets.MemoryMask);
         ClearTarget(_targets.Light);
         _device.SetRenderTarget(_targets.MemoryView);
         _device.Clear(Background);
-        _primitives.Begin(view);
+        _pass = 0;
         DrawStreet(ctx);
         DrawQuarter(ctx, false);
-        DrawPhantom(ctx, false);
-        DrawSharp(ctx);
+        DrawSeams(ctx);
+        FlushTiles();
+        _pass = 1;
+        DrawQuarter(ctx, false);
+        DrawSeams(ctx);
+        FlushTiles();
+        _device.SetRenderTarget(_targets.Scene);
+        _device.Clear(Color.Transparent);
+        _pass = 2;
+        DrawQuarter(ctx, false);
+        DrawSeams(ctx);
+        FlushTiles();
+        _device.SetRenderTarget(_targets.MemoryView);
+        BlurBodies();
+        _primitives.Begin(view);
+        DrawMarks(ctx);
+        DrawAllies(ctx);
         _primitives.End();
 
         ClearTarget(_targets.Light);
         _device.SetRenderTarget(_targets.Light);
         _device.Clear(Color.Transparent);
-        _primitives.Begin(view);
-        DrawLantern(ctx);
-        DrawTracers(ctx);
-        _primitives.End();
+        DrawLights(ctx);
 
         _device.SetRenderTarget(null);
         _primitives.DrawFullscreen(_targets.MemoryView);
         _primitives.DrawFullscreen(_targets.Light, blend: BlendState.Additive);
+        _primitives.Begin(view, BlendState.Additive);
+        DrawTracers(ctx);
+        _primitives.End();
+        DrawContactShadows(ctx);
+        _figures.Draw(ctx, _camera);
         DrawMinimap(ctx);
     }
 
-    private void DrawSharp(in RenderContext ctx)
+    private void DrawMarks(in RenderContext ctx)
     {
-        DrawGrid(ctx);
-        DrawSector(ctx);
-        DrawBodies(ctx);
-        if (ctx.PlayerPresent)
-            DrawPlayer(ctx);
-        DrawCabinet(ctx);
+        if (!ctx.PlayerPresent)
+            return;
         if (ctx.ShowShot)
-            _primitives.DrawLine(ctx.PlayerPosition, ctx.ShotTo, 0.08f, new Color(255, 236, 160));
+            _primitives.DrawLine(ctx.ShotFrom, ctx.ShotTo, 0.08f, new Color(255, 236, 160));
         if (ctx.ShowKick)
             _primitives.DrawLine(ctx.PlayerPosition, ctx.KickTo, 0.1f, new Color(140, 180, 220));
-    }
-
-    private void DrawPlayer(in RenderContext ctx)
-    {
-        var gray = new Color(118, 118, 120);
-        var pos = ctx.PlayerPosition;
-        var facing = ctx.PlayerFacingRadians;
-        var phase = Gait(ctx.PlayerTravel, ctx.MoveSpeedMps);
-        Part(pos, facing, 0.28f, 0.22f, 1.15f, phase, gray, ctx);
-        Part(Forward(pos, facing, 0.18f), facing, 0.12f, 0.12f, 1.35f, 0f, gray, ctx);
-        var gun = ctx.Weapon == 0 ? 0.34f : 0.2f;
-        Part(Side(pos, facing, 0.22f), facing, gun, 0.05f, 0.9f, 0f, new Color(96, 90, 78), ctx);
         var aim = new SimVec2(MathF.Cos(ctx.PlayerAimRadians), MathF.Sin(ctx.PlayerAimRadians));
-        _primitives.DrawLine(pos, pos + aim * 1.5f, 0.04f, new Color(220, 200, 140));
-    }
-
-    private void DrawBodies(in RenderContext ctx)
-    {
-        var bodies = ctx.Bodies;
-        for (var i = 0; i < bodies.Count; i++)
-        {
-            var body = bodies[i];
-            var stage = ctx.Memory.StageAt(body.Position);
-            if (stage == MemoryRules.Gone)
-                continue;
-            var color = ApplyStage(new Color(118, 118, 120), stage);
-            var speed = body.Kind == NpcKind.Beast ? NpcRules.BeastMps : NpcRules.ApproachMps;
-            DrawKind(body.Kind, body.Position, body.FacingRadians, body.Travel, speed, body.Clip, color, ctx);
-        }
-    }
-
-    private void DrawKind(NpcKind kind, SimVec2 pos, float facing, float travel, float speed, int clip, Color color, in RenderContext ctx)
-    {
-        var phase = Gait(travel, speed);
-        switch (kind)
-        {
-            case NpcKind.Zombie:
-                Part(pos, facing, 0.3f, 0.16f, 0.95f, phase, color, ctx);
-                Part(Forward(pos, facing, 0.22f), facing, 0.14f, 0.12f, 0.7f, 0f, color, ctx);
-                break;
-            case NpcKind.Beast:
-                Part(pos, facing, 0.42f, 0.2f, 1.3f, phase, color, ctx);
-                var arm = clip == 1 ? 0.34f : 0.16f;
-                Part(Side(pos, facing, 0.4f), facing, 0.1f, arm, 1.05f, 0f, color, ctx);
-                Part(Side(pos, facing, -0.4f), facing, 0.1f, arm, 1.05f, 0f, color, ctx);
-                break;
-            case NpcKind.Barrel:
-                Part(pos, facing, 0.32f, 0.32f, 0.7f, 0f, new Color(140, 92, 48), ctx);
-                break;
-            case NpcKind.Crab:
-                Part(pos, facing, 0.12f, 0.16f, 0.28f, phase, color, ctx);
-                break;
-            default:
-                Part(pos, facing, 0.22f, 0.16f, 1.05f, phase, color, ctx);
-                Part(Forward(pos, facing, 0.14f), facing, 0.1f, 0.1f, 1.2f, 0f, color, ctx);
-                break;
-        }
-    }
-
-    private void DrawCabinet(in RenderContext ctx)
-    {
-        if (ctx.CabinetHalf.X <= 0f)
-            return;
-        Part(ctx.Cabinet, 0f, ctx.CabinetHalf.X, ctx.CabinetHalf.Y, 1.4f, 0f, new Color(92, 64, 40), ctx);
-    }
-
-    private void Part(SimVec2 pos, float facing, float halfX, float halfY, float height, float phase, Color color, in RenderContext ctx)
-    {
-        var side = new SimVec2(-MathF.Sin(facing), MathF.Cos(facing));
-        var foot = pos + side * phase;
-        _primitives.DrawAabb(Aabb.FromCenter(foot, new SimVec2(halfX, halfY)), color);
-        var dist = SimVec2.Distance(foot, ctx.PlayerPosition);
-        var frac = FrameRules.Side(dist, FrameRules.ViewSpanM * 0.5f);
-        if (frac <= 0.001f)
-            return;
-        var to = ctx.PlayerPosition - foot;
-        if (to.LengthSquared() < 0.0001f)
-            return;
-        to /= to.Length();
-        var depth = height * frac;
-        var edge = MathF.Abs(to.X) * halfX + MathF.Abs(to.Y) * halfY;
-        var a = foot + to * edge;
-        var b = foot + to * (edge + depth);
-        var min = new SimVec2(MathF.Min(a.X, b.X), MathF.Min(a.Y, b.Y));
-        var max = new SimVec2(MathF.Max(a.X, b.X), MathF.Max(a.Y, b.Y));
-        var perp = MathF.Max(halfX, halfY);
-        min -= new SimVec2(MathF.Abs(to.Y) * perp, MathF.Abs(to.X) * perp);
-        max += new SimVec2(MathF.Abs(to.Y) * perp, MathF.Abs(to.X) * perp);
-        if (max.X - min.X < 0.02f)
-            max = new SimVec2(min.X + 0.02f, max.Y);
-        if (max.Y - min.Y < 0.02f)
-            max = new SimVec2(max.X, min.Y + 0.02f);
-        _primitives.DrawAabb(new Aabb(min, max), Color.Lerp(color, Color.Black, 0.25f));
-    }
-
-    private static float Gait(float travel, float speed)
-    {
-        var stride = FrameRules.Stride(speed);
-        return stride <= 0.001f ? 0f : MathF.Sin(travel / stride * MathF.Tau) * 0.08f;
-    }
-
-    private static SimVec2 Forward(SimVec2 pos, float facing, float distance) =>
-        pos + new SimVec2(MathF.Cos(facing), MathF.Sin(facing)) * distance;
-
-    private static SimVec2 Side(SimVec2 pos, float facing, float distance) =>
-        pos + new SimVec2(-MathF.Sin(facing), MathF.Cos(facing)) * distance;
-
-    private void DrawPhantom(in RenderContext ctx, bool mask)
-    {
-        if (mask || !ctx.Memory.HasPhantom)
-            return;
-        var pos = ctx.Memory.PhantomPosition;
-        DrawKind(NpcKind.Beast, pos, ctx.Memory.PhantomFacing, 0f, NpcRules.BeastMps, ctx.Memory.PhantomClip, new Color(118, 118, 120), ctx);
+        _primitives.DrawLine(ctx.PlayerPosition, ctx.PlayerPosition + aim * 1.5f, 0.04f, new Color(220, 200, 140));
     }
 
     private void DrawMinimap(in RenderContext ctx)
@@ -222,7 +215,7 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
             VisitCells(house, cell =>
             {
                 var center = (cell.Min + cell.Max) * 0.5f;
-                if (memory.StageAt(center) == MemoryRules.Gone)
+                if (memory.StageAt(center) == MemoryRules.Unseen)
                     return;
                 PlotMark(paperMin, paperMax, playerX, playerY, (int)MathF.Floor(center.X / mapCell), (int)MathF.Floor(center.Y / mapCell));
             });
@@ -248,6 +241,9 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
 
     public void Dispose()
     {
+        _fill.Dispose();
+        _figures.Dispose();
+        _art.Dispose();
         _primitives.Dispose();
         _targets.Dispose();
     }
@@ -274,52 +270,262 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
             new(2f, -5f),
             new(-2f, 2f),
         ];
-        var blade = new Color(78, 92, 64);
-        for (var i = 0; i < tufts.Length && i < FrameRules.GrassTufts; i++)
+        if (_art.Atlas != null && _art.TryRegion("трава", out var grass))
         {
-            var at = tufts[i];
-            var inside = false;
-            foreach (var house in ctx.Houses)
+            var tuft = new SimVec2(grass.Width / ArtLibrary.PixelsPerMeter, grass.Height / ArtLibrary.PixelsPerMeter);
+            for (var i = 0; i < tufts.Length && i < FrameRules.GrassTufts; i++)
             {
-                if (!house.Contains(at))
+                var at = tufts[i];
+                var inside = false;
+                foreach (var house in ctx.Houses)
+                {
+                    if (!house.Contains(at))
+                        continue;
+                    inside = true;
+                    break;
+                }
+
+                if (inside)
                     continue;
-                inside = true;
-                break;
+                var stage = ctx.Memory.StageAt(at);
+                PushTile(_art.Atlas, Aabb.FromCenter(at, tuft * 0.5f), grass, GroundTint(Color.White, stage));
+            }
+        }
+    }
+
+    private void DrawLights(in RenderContext ctx)
+    {
+        _occluders.Clear();
+        var blocks = ctx.Blocks;
+        if (blocks != null)
+        {
+            for (var i = 0; i < blocks.Count; i++)
+                _occluders.Add(blocks[i]);
+        }
+
+        _figures.AppendBases(_occluders);
+        if (ctx.LampOn)
+        {
+            DrawGlow(Shade.Lantern(ctx.PlayerPosition, ctx.PlayerFacingRadians, ctx.StanceRangeM, ctx.StanceHalfAngleDeg), _occluders);
+            DrawGlow(new Glow
+            {
+                Origin = ctx.PlayerPosition,
+                Range = ctx.NearSightM,
+                HalfAngleDeg = 180f,
+                Hard = false,
+                Strong = true,
+                Lit = true,
+            }, _occluders);
+        }
+        if (!HouseView.RoofCovers(ctx.Houses, Shade.LampAt, ctx.PlayerPosition, ctx.RoofHideRadiusM))
+            DrawGlow(Shade.Lamp(ctx.StanceRangeM), _occluders);
+        DrawGlow(Shade.Street(ctx.StanceRangeM), _occluders);
+    }
+
+    private void DrawContactShadows(in RenderContext ctx)
+    {
+        var table = TableBlock;
+        if (table.Max.X <= table.Min.X || HouseView.RoofCovers(ctx.Houses, Shade.TableAt, ctx.PlayerPosition, ctx.RoofHideRadiusM))
+            return;
+        var top = ShadeCast.BodyM * 0.5f;
+        if (ctx.PlayerPresent)
+            DrawPlane(ctx.PlayerPosition, table, top, ctx.StanceRangeM, new Color(0, 0, 0, 150));
+        DrawPlane(Shade.LampAt, table, top, ctx.StanceRangeM, new Color(0, 0, 0, 40));
+        DrawPlane(Shade.StreetAt, table, top, ctx.StanceRangeM, new Color(0, 0, 0, 40));
+    }
+
+    private void DrawPlane(SimVec2 light, Aabb top, float height, float range, Color color)
+    {
+        Span<SimVec2> corner = stackalloc SimVec2[4];
+        corner[0] = new SimVec2(top.Min.X, top.Min.Y);
+        corner[1] = new SimVec2(top.Max.X, top.Min.Y);
+        corner[2] = new SimVec2(top.Max.X, top.Max.Y);
+        corner[3] = new SimVec2(top.Min.X, top.Max.Y);
+        Span<SimVec2> floor = stackalloc SimVec2[4];
+        for (var i = 0; i < 4; i++)
+        {
+            if (!ShadeCast.OnFloor(light, ShadeCast.BodyM, corner[i], height, out var hit))
+                return;
+            var delta = hit - light;
+            var length = delta.Length();
+            if (length > range && length > 0.0001f)
+                hit = light + delta * (range / length);
+            floor[i] = hit;
+        }
+
+        DrawQuad(floor[0], floor[1], floor[2], floor[3], color);
+    }
+
+    private void DrawQuad(SimVec2 a, SimVec2 b, SimVec2 c, SimVec2 d, Color color)
+    {
+        var width = _device.Viewport.Width;
+        var height = _device.Viewport.Height;
+        if (width <= 0 || height <= 0)
+            return;
+        var pixels = MathF.Min(width, height) / _camera.ViewSpanM;
+        var cam = _camera.Position;
+        _fill.View = Matrix.CreateLookAt(new Vector3(cam.X, cam.Y, 12f), new Vector3(cam.X, cam.Y, 0f), Vector3.UnitY);
+        _fill.Projection = Matrix.CreateOrthographic(width / pixels, height / pixels, 0.1f, 40f);
+        _fill.World = Matrix.Identity;
+        _fan[0] = new VertexPositionColor(new Vector3(a.X, a.Y, 0f), color);
+        _fan[1] = new VertexPositionColor(new Vector3(b.X, b.Y, 0f), color);
+        _fan[2] = new VertexPositionColor(new Vector3(c.X, c.Y, 0f), color);
+        _fan[3] = new VertexPositionColor(new Vector3(d.X, d.Y, 0f), color);
+        _device.BlendState = BlendState.AlphaBlend;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _device.DepthStencilState = DepthStencilState.None;
+        _fill.CurrentTechnique.Passes[0].Apply();
+        _device.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, _fan, 0, 4, _quad, 0, 2);
+    }
+
+    private void DrawGlow(Glow glow, IReadOnlyList<Aabb> blocks)
+    {
+        if (!glow.Lit)
+            return;
+        DrawPool(glow, glow.Strong ? StrongLight : WeakLight, blocks);
+    }
+
+    private static float Fall(bool hard, float distance, float range)
+    {
+        if (range <= 0.0001f)
+            return 0f;
+        var t = distance / range;
+        if (t < 0f)
+            t = 0f;
+        if (t > 1f)
+            t = 1f;
+        var left = 1f - t;
+        return hard ? left : left * left;
+    }
+
+    private static Color Fade(Color color, float fall)
+    {
+        if (fall < 0f)
+            fall = 0f;
+        if (fall > 1f)
+            fall = 1f;
+        return new Color((byte)(color.R * fall), (byte)(color.G * fall), (byte)(color.B * fall));
+    }
+
+    private void DrawPool(Glow glow, Color color, IReadOnlyList<Aabb> blocks)
+    {
+        var omni = glow.HalfAngleDeg >= 179f;
+        var half = omni ? MathF.PI : glow.HalfAngleDeg * MathF.PI / 180f;
+        var facing = omni ? 0f : glow.Facing;
+        var count = FillRim(glow.Origin, facing, half, glow.Range, blocks, _rim);
+        var width = _device.Viewport.Width;
+        var height = _device.Viewport.Height;
+        if (width <= 0 || height <= 0 || count < 2)
+            return;
+        var pixels = MathF.Min(width, height) / _camera.ViewSpanM;
+        var cam = _camera.Position;
+        _fill.View = Matrix.CreateLookAt(new Vector3(cam.X, cam.Y, 12f), new Vector3(cam.X, cam.Y, 0f), Vector3.UnitY);
+        _fill.Projection = Matrix.CreateOrthographic(width / pixels, height / pixels, 0.1f, 40f);
+        _fill.World = Matrix.Identity;
+        _fan[0] = new VertexPositionColor(new Vector3(glow.Origin.X, glow.Origin.Y, 0f), color);
+        for (var i = 0; i < count; i++)
+        {
+            var fall = Fall(glow.Hard, SimVec2.Distance(_rim[i], glow.Origin), glow.Range);
+            _fan[i + 1] = new VertexPositionColor(new Vector3(_rim[i].X, _rim[i].Y, 0f), Fade(color, fall));
+        }
+
+        _device.BlendState = BlendState.Additive;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _device.DepthStencilState = DepthStencilState.None;
+        _fill.CurrentTechnique.Passes[0].Apply();
+        _device.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, _fan, 0, count + 1, _fanIndex, 0, count - 1);
+    }
+
+    private static int FillRim(SimVec2 origin, float facing, float half, float range, IReadOnlyList<Aabb> blocks, SimVec2[] rim)
+    {
+        var count = 0;
+        void Add(float absolute)
+        {
+            if (count >= Angles.Length || count >= rim.Length)
+                return;
+            var rel = absolute - facing;
+            var turn = MathF.PI * 2f;
+            rel %= turn;
+            if (rel > MathF.PI)
+                rel -= turn;
+            if (rel < -MathF.PI)
+                rel += turn;
+            if (rel < -half - 0.0001f || rel > half + 0.0001f)
+                return;
+            for (var i = 0; i < count; i++)
+            {
+                if (MathF.Abs(Angles[i] - rel) < 0.0008f)
+                    return;
             }
 
-            if (inside)
-                continue;
-            _primitives.DrawLine(at, at + new SimVec2(0.05f, 0.22f), 0.04f, blade);
-            _primitives.DrawLine(at, at + new SimVec2(-0.08f, 0.18f), 0.03f, blade);
-            _primitives.DrawLine(at, at + new SimVec2(0.1f, 0.16f), 0.03f, blade);
+            Angles[count++] = rel;
         }
+
+        const int slices = 32;
+        for (var i = 0; i <= slices; i++)
+            Add(facing - half + half * 2f * i / slices);
+        if (blocks != null)
+        {
+            const float edge = 0.012f;
+            for (var i = 0; i < blocks.Count; i++)
+            {
+                var box = blocks[i];
+                AddCorner(box.Min.X, box.Min.Y);
+                AddCorner(box.Max.X, box.Min.Y);
+                AddCorner(box.Max.X, box.Max.Y);
+                AddCorner(box.Min.X, box.Max.Y);
+            }
+
+            void AddCorner(float x, float y)
+            {
+                var angle = MathF.Atan2(y - origin.Y, x - origin.X);
+                Add(angle - edge);
+                Add(angle);
+                Add(angle + edge);
+            }
+        }
+
+        for (var i = 1; i < count; i++)
+        {
+            var rel = Angles[i];
+            var j = i - 1;
+            while (j >= 0 && Angles[j] > rel)
+            {
+                Angles[j + 1] = Angles[j];
+                j--;
+            }
+
+            Angles[j + 1] = rel;
+        }
+
+        var boxes = blocks ?? Array.Empty<Aabb>();
+        for (var i = 0; i < count; i++)
+        {
+            var angle = facing + Angles[i];
+            var dir = new SimVec2(MathF.Cos(angle), MathF.Sin(angle));
+            rim[i] = origin + dir * Sight.Stop(origin, dir, range, boxes);
+        }
+
+        return count;
     }
 
-    private void DrawLantern(in RenderContext ctx)
+    private static short[] FanIndices(int slices)
     {
-        var half = ctx.StanceHalfAngleDeg * MathF.PI / 180f;
-        DrawBand(ctx, half, 0.45f, new Color(40, 24, 8));
-        DrawBand(ctx, half, 0.75f, new Color(22, 12, 4));
-        DrawBand(ctx, half, 1f, new Color(8, 4, 2));
-    }
-
-    private void DrawBand(in RenderContext ctx, float half, float scale, Color color)
-    {
-        var facing = ctx.PlayerFacingRadians;
-        var range = ctx.StanceRangeM * scale;
-        const int slices = 7;
+        var index = new short[(slices + 1) * 3];
         for (var i = 0; i < slices; i++)
         {
-            var angle = facing - half + half * 2f * (i + 0.5f) / slices;
-            var end = RayEnd(ctx.PlayerPosition, angle, range);
-            _primitives.DrawLine(ctx.PlayerPosition, end, range * 0.35f, color);
+            index[i * 3] = 0;
+            index[i * 3 + 1] = (short)(i + 1);
+            index[i * 3 + 2] = (short)(i + 2);
         }
+
+        return index;
     }
 
     private void DrawTracers(in RenderContext ctx)
     {
-        if (ctx.ShotFlying)
-            DrawTracer(ctx, ctx.ShotTo);
+        if (ctx.ShowShot)
+            DrawShotLight(ctx, ctx.ShotFrom, ctx.ShotTo);
         var bodies = ctx.Bodies;
         for (var i = 0; i < bodies.Count; i++)
         {
@@ -328,97 +534,63 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         }
     }
 
+    private void DrawShotLight(in RenderContext ctx, SimVec2 from, SimVec2 to)
+    {
+        var delta = to - from;
+        var length = delta.Length();
+        if (length < 0.0001f)
+            return;
+        _primitives.DrawLine(from, to, FrameRules.TracerRadiusM * 0.16f, new Color(180, 140, 64));
+    }
+
     private void DrawTracer(in RenderContext ctx, SimVec2 at)
     {
-        var radius = FrameRules.TracerRadiusM;
-        var step = radius * 0.5f;
-        for (var y = -1; y <= 1; y++)
+        var half = FrameRules.TracerRadiusM * 0.5f;
+        var facing = ctx.PlayerFacingRadians;
+        var dir = new SimVec2(MathF.Cos(facing), MathF.Sin(facing));
+        _primitives.DrawLine(at - dir * half, at + dir * half, FrameRules.TracerRadiusM * 0.16f, new Color(140, 100, 48));
+    }
+
+    private void DrawAllies(in RenderContext ctx)
+    {
+        var allies = ctx.Allies;
+        if (allies == null)
+            return;
+        for (var i = 0; i < allies.Count; i++)
         {
-            for (var x = -1; x <= 1; x++)
-            {
-                var point = at + new SimVec2(x * step, y * step);
-                if (SimVec2.Distance(point, at) > radius)
-                    continue;
-                if (!Sight.InCone(ctx.PlayerPosition, ctx.PlayerFacingRadians, point, ctx.StanceRangeM, ctx.StanceHalfAngleDeg))
-                    continue;
-                _primitives.DrawAabb(Aabb.FromCenter(point, new SimVec2(step * 0.45f, step * 0.45f)), new Color(48, 32, 12));
-            }
+            var at = allies[i];
+            var stage = ctx.Memory.StageAt(at);
+            if (stage == MemoryRules.Clear || stage == MemoryRules.Unseen)
+                continue;
+            _primitives.DrawAabb(Aabb.FromCenter(at, new SimVec2(0.22f, 0.22f)), ApplyStage(new Color(176, 96, 72), stage));
         }
     }
-
-    private void DrawGrid(in RenderContext ctx)
-    {
-        var width = _device.Viewport.Width;
-        var height = _device.Viewport.Height;
-        var pixelsPerUnit = MathF.Min(width, height) / _camera.ViewSpanM;
-        var halfW = width * 0.5f / pixelsPerUnit + 1f;
-        var halfH = height * 0.5f / pixelsPerUnit + 1f;
-        var origin = ctx.PlayerPosition;
-        var x0 = (int)MathF.Floor(origin.X - halfW);
-        var x1 = (int)MathF.Ceiling(origin.X + halfW);
-        var y0 = (int)MathF.Floor(origin.Y - halfH);
-        var y1 = (int)MathF.Ceiling(origin.Y + halfH);
-        var minor = new Color(118, 126, 108);
-        var major = new Color(186, 176, 132);
-        for (var x = x0; x <= x1; x++)
-            _primitives.DrawLine(new SimVec2(x, y0), new SimVec2(x, y1), x % 4 == 0 ? 0.035f : 0.02f, x % 4 == 0 ? major : minor);
-        for (var y = y0; y <= y1; y++)
-            _primitives.DrawLine(new SimVec2(x0, y), new SimVec2(x1, y), y % 4 == 0 ? 0.035f : 0.02f, y % 4 == 0 ? major : minor);
-    }
-
-    private void DrawSector(in RenderContext ctx)
-    {
-        var half = ctx.StanceHalfAngleDeg * MathF.PI / 180f;
-        var left = ctx.PlayerFacingRadians + half;
-        var right = ctx.PlayerFacingRadians - half;
-        var color = new Color(186, 168, 120, 180);
-        _primitives.DrawLine(ctx.PlayerPosition, RayEnd(ctx.PlayerPosition, left, ctx.StanceRangeM), 0.05f, color);
-        _primitives.DrawLine(ctx.PlayerPosition, RayEnd(ctx.PlayerPosition, right, ctx.StanceRangeM), 0.05f, color);
-        var previous = RayEnd(ctx.PlayerPosition, right, ctx.StanceRangeM);
-        const int segments = 8;
-        for (var i = 1; i <= segments; i++)
-        {
-            var angle = right + (left - right) * i / segments;
-            var next = RayEnd(ctx.PlayerPosition, angle, ctx.StanceRangeM);
-            _primitives.DrawLine(previous, next, 0.05f, color);
-            previous = next;
-        }
-    }
-
-    private static SimVec2 RayEnd(SimVec2 origin, float radians, float range) =>
-        origin + new SimVec2(MathF.Cos(radians), MathF.Sin(radians)) * range;
 
     private void DrawQuarter(in RenderContext ctx, bool mask)
     {
         foreach (var house in ctx.Houses)
         {
-            if (house.Contains(ctx.PlayerPosition))
+            if (RoofHidden(house, ctx))
+            {
                 DrawCells(house, Surface.Wood, mask, ctx);
+                DrawOpenings(house, ctx, true, mask, false);
+            }
+            else
+            {
+                DrawCells(house, Surface.Roof, mask, ctx);
+                if (Peeking(house, ctx))
+                    DrawOpenings(house, ctx, false, mask, true);
+            }
         }
 
         foreach (var collider in ctx.Colliders)
-            Paint(collider.Bounds, Surface.Plaster, mask, ctx);
-
+            PaintStrip(collider.Bounds, Surface.Plaster, ctx);
         foreach (var house in ctx.Houses)
-        {
-            if (house.Contains(ctx.PlayerPosition))
-                continue;
-            if (RoofHidden(house, ctx))
-            {
-                DrawOpenings(house, ctx, true, mask);
-                continue;
-            }
-
-            DrawCells(house, Surface.Roof, mask, ctx);
-            if (Peeking(house, ctx))
-                DrawOpenings(house, ctx, false, mask);
-        }
-
-        DrawSight(ctx, mask);
+            DrawCorners(house, ctx);
     }
 
     private static bool RoofHidden(HouseView house, in RenderContext ctx) =>
-        house.Contains(ctx.PlayerPosition) || house.DistanceToWall(ctx.PlayerPosition) < ctx.RoofHideRadiusM;
+        !house.RoofShown(ctx.PlayerPosition, ctx.RoofHideRadiusM);
 
     private static bool Peeking(HouseView house, in RenderContext ctx)
     {
@@ -428,35 +600,23 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
             && distance <= ctx.PeekRadiusM;
     }
 
-    private void DrawSight(in RenderContext ctx, bool mask)
+    private void DrawCorners(HouseView house, in RenderContext ctx)
     {
-        var radius = ctx.NearSightM;
-        if (radius <= 0f)
-            return;
-        var step = MemoryRules.CellM;
-        var origin = ctx.PlayerPosition;
-        for (var y = origin.Y - radius; y < origin.Y + radius; y += step)
-        {
-            for (var x = origin.X - radius; x < origin.X + radius; x += step)
-            {
-                var center = new SimVec2(x + step * 0.5f, y + step * 0.5f);
-                if (SimVec2.Distance(center, origin) > radius || Sight.Blocked(origin, center, ctx.Colliders))
-                    continue;
-                var inside = false;
-                foreach (var house in ctx.Houses)
-                {
-                    if (!house.Contains(center))
-                        continue;
-                    inside = true;
-                    break;
-                }
-
-                Paint(new Aabb(new SimVec2(x, y), new SimVec2(x + step, y + step)), inside ? Surface.Wood : Surface.Cobble, mask, ctx);
-            }
-        }
+        var half = MapFile.WallThicknessM * 0.5f;
+        foreach (var point in house.Contour)
+            PaintStrip(Aabb.FromCenter(point, new SimVec2(half, half)), Surface.Stone, ctx);
     }
 
-    private void DrawOpenings(HouseView house, in RenderContext ctx, bool includeDoor, bool mask)
+    private void PaintStrip(Aabb box, Surface surface, in RenderContext ctx)
+    {
+        var stage = ctx.Memory.StageAt((box.Min + box.Max) * 0.5f);
+        // walls stay on the memory view; the soft pass hid them until the cell was clear
+        if (_pass != 1)
+            return;
+        Blit(box, surface, stage == MemoryRules.Clear ? Color.White : BodyColor(Color.White, stage));
+    }
+
+    private void DrawOpenings(HouseView house, in RenderContext ctx, bool includeDoor, bool mask, bool nearOnly)
     {
         foreach (var opening in house.Openings)
         {
@@ -464,7 +624,7 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
                 continue;
             if (opening.Kind is not ("window" or "gap" or "door"))
                 continue;
-            if (DistanceToAabb(ctx.PlayerPosition, opening.FloorStrip) > ctx.PeekRadiusM)
+            if (nearOnly && DistanceToAabb(ctx.PlayerPosition, opening.FloorStrip) > ctx.PeekRadiusM)
                 continue;
             Paint(opening.FloorStrip, Surface.Wood, mask, ctx);
         }
@@ -496,36 +656,287 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
                     continue;
                 var center = (min + max) * 0.5f;
                 var stage = ctx.Memory.StageAt(center);
+                var ground = surface is Surface.Cobble or Surface.Wood;
+                if (ground)
+                {
+                    if (_pass != 0)
+                        continue;
+                }
+                else if (_pass != 1)
+                    continue;
+
                 if (mask)
                 {
                     _primitives.DrawAabb(new Aabb(min, max), StageTint(stage));
                     continue;
                 }
 
-                if (stage == MemoryRules.Gone)
+                var cell = new Aabb(min, max);
+                if (!ground)
+                {
+                    var tint = stage == MemoryRules.Clear ? Color.White : BodyColor(Color.White, stage);
+                    Blit(cell, surface, tint);
                     continue;
-                var swatch = FrameRules.Swatch(Corner(surface, x, y), (int)(x * 4f), (int)(y * 4f));
-                var tint = ApplyStage(new Color(swatch.R, swatch.G, swatch.B), stage);
-                var midX = (min.X + max.X) * 0.5f;
-                var midY = (min.Y + max.Y) * 0.5f;
-                var next = FrameRules.Swatch(Corner(surface, x, y), (int)(x * 4f) + 1, (int)(y * 4f));
-                var alt = ApplyStage(new Color(next.R, next.G, next.B), stage);
-                _primitives.DrawAabb(new Aabb(min, new SimVec2(midX, midY)), tint);
-                _primitives.DrawAabb(new Aabb(new SimVec2(midX, min.Y), new SimVec2(max.X, midY)), alt);
-                _primitives.DrawAabb(new Aabb(new SimVec2(min.X, midY), new SimVec2(midX, max.Y)), alt);
-                _primitives.DrawAabb(new Aabb(new SimVec2(midX, midY), max), tint);
+                }
+
+                // corner stages blend across the cell
+                Blit(
+                    cell,
+                    surface,
+                    GroundAt(min, ctx),
+                    GroundAt(new SimVec2(max.X, min.Y), ctx),
+                    GroundAt(max, ctx),
+                    GroundAt(new SimVec2(min.X, max.Y), ctx));
             }
         }
     }
 
-    private static Surface Corner(Surface surface, float x, float y) =>
-        surface == Surface.Plaster && ((int)MathF.Floor(x) + (int)MathF.Floor(y)) % 8 == 0 ? Surface.Stone : surface;
+    private void PushTile(Texture2D tex, Aabb box, Rectangle source, Color tint) =>
+        PushTile(tex, box, source, tint, tint, tint, tint);
 
-    private static Color ApplyStage(Color color, int stage)
+    private void PushTile(Texture2D tex, Aabb box, Rectangle source, Color c00, Color c10, Color c11, Color c01)
     {
-        var index = stage < 0 ? 0 : stage > 3 ? 3 : stage;
-        var mixed = Color.Lerp(color, new Color(150, 156, 160), FrameRules.Fog(index));
-        return Color.Lerp(mixed, Color.Black, FrameRules.Dark(index));
+        if (_tileTex != null && !ReferenceEquals(_tileTex, tex) || _tiles.Count > 16000)
+            FlushTiles();
+        _tileTex = tex;
+        var start = (short)_tiles.Count;
+        var u0 = source.X / (float)tex.Width;
+        var v0 = source.Y / (float)tex.Height;
+        var u1 = source.Right / (float)tex.Width;
+        var v1 = source.Bottom / (float)tex.Height;
+        _tiles.Add(new VertexPositionColorTexture(new Vector3(box.Min.X, box.Min.Y, 0f), c00, new Vector2(u0, v0)));
+        _tiles.Add(new VertexPositionColorTexture(new Vector3(box.Max.X, box.Min.Y, 0f), c10, new Vector2(u1, v0)));
+        _tiles.Add(new VertexPositionColorTexture(new Vector3(box.Max.X, box.Max.Y, 0f), c11, new Vector2(u1, v1)));
+        _tiles.Add(new VertexPositionColorTexture(new Vector3(box.Min.X, box.Max.Y, 0f), c01, new Vector2(u0, v1)));
+        _tileIndex.Add(start);
+        _tileIndex.Add((short)(start + 1));
+        _tileIndex.Add((short)(start + 2));
+        _tileIndex.Add(start);
+        _tileIndex.Add((short)(start + 2));
+        _tileIndex.Add((short)(start + 3));
+    }
+
+    private void FlushTiles()
+    {
+        if (_tiles.Count == 0 || _tileTex == null)
+            return;
+        var width = _device.Viewport.Width;
+        var height = _device.Viewport.Height;
+        if (width <= 0 || height <= 0)
+            return;
+        var pixels = MathF.Min(width, height) / _camera.ViewSpanM;
+        var cam = _camera.Position;
+        _fill.View = Matrix.CreateLookAt(new Vector3(cam.X, cam.Y, 12f), new Vector3(cam.X, cam.Y, 0f), Vector3.UnitY);
+        _fill.Projection = Matrix.CreateOrthographic(width / pixels, height / pixels, 0.1f, 40f);
+        _fill.World = Matrix.Identity;
+        _fill.Texture = _tileTex;
+        _fill.TextureEnabled = true;
+        _fill.VertexColorEnabled = true;
+        _device.SamplerStates[0] = SamplerState.PointClamp;
+        _fill.CurrentTechnique.Passes[0].Apply();
+        _device.BlendState = BlendState.AlphaBlend;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _device.DepthStencilState = DepthStencilState.None;
+        _device.Textures[0] = _tileTex;
+        _device.DrawUserIndexedPrimitives(
+            PrimitiveType.TriangleList,
+            _tiles.ToArray(),
+            0,
+            _tiles.Count,
+            _tileIndex.ToArray(),
+            0,
+            _tileIndex.Count / 3);
+        _fill.TextureEnabled = false;
+        _tiles.Clear();
+        _tileIndex.Clear();
+        _tileTex = null;
+    }
+
+    private void Blit(Aabb box, Surface surface, Color tint) =>
+        Blit(box, surface, tint, tint, tint, tint);
+
+    private void Blit(Aabb box, Surface surface, Color c00, Color c10, Color c11, Color c01)
+    {
+        if (_art.Atlas == null)
+            return;
+        var name = GroundName(surface, box);
+        if (!_art.TryRegion(name, out var region))
+            return;
+        BlitRegion(box, region, c00, c10, c11, c01);
+    }
+
+    // one stamp per 2 m, so a floor or a street patch is not a single repeat
+    private string GroundName(Surface surface, Aabb box)
+    {
+        var name = surface switch
+        {
+            Surface.Wood => "пол",
+            Surface.Roof => "черепица",
+            Surface.Plaster => "штукатурка",
+            Surface.Stone => "угол",
+            _ => "брусчатка",
+        };
+        if (surface is not (Surface.Cobble or Surface.Wood))
+            return name;
+        var x = (int)MathF.Floor(box.Min.X * 0.5f);
+        var y = (int)MathF.Floor(box.Min.Y * 0.5f);
+        var hash = ((x * 73856093) ^ (y * 19349663)) & int.MaxValue;
+        if (surface == Surface.Cobble)
+        {
+            var kind = hash % 16;
+            if (kind == 0 && _art.TryRegion("почва", out _))
+                return "почва";
+            if (kind == 1 && _art.TryRegion("дерн", out _))
+                return "дерн";
+        }
+
+        var variant = hash % 5;
+        if (variant == 0)
+            return name;
+        var varied = name + "-" + variant;
+        return _art.TryRegion(varied, out _) ? varied : name;
+    }
+
+    private void BlitNamed(Aabb box, string name, Color tint)
+    {
+        if (_art.Atlas == null || !_art.TryRegion(name, out var region))
+            return;
+        BlitRegion(box, region, tint);
+    }
+
+    private void BlitRegion(Aabb box, Rectangle region, Color tint) =>
+        BlitRegion(box, region, tint, tint, tint, tint);
+
+    private void BlitRegion(Aabb box, Rectangle region, Color c00, Color c10, Color c11, Color c01)
+    {
+        var atlas = _art.Atlas;
+        if (atlas == null)
+            return;
+        var tileW = region.Width / ArtLibrary.PixelsPerMeter;
+        var tileH = region.Height / ArtLibrary.PixelsPerMeter;
+        if (tileW <= 0f || tileH <= 0f)
+            return;
+        var x0 = MathF.Floor(box.Min.X / tileW) * tileW;
+        var y0 = MathF.Floor(box.Min.Y / tileH) * tileH;
+        for (var y = y0; y < box.Max.Y; y += tileH)
+        {
+            for (var x = x0; x < box.Max.X; x += tileW)
+            {
+                var minX = MathF.Max(x, box.Min.X);
+                var minY = MathF.Max(y, box.Min.Y);
+                var maxX = MathF.Min(x + tileW, box.Max.X);
+                var maxY = MathF.Min(y + tileH, box.Max.Y);
+                if (maxX <= minX || maxY <= minY)
+                    continue;
+                var sx = region.X + (int)((minX - x) / tileW * region.Width);
+                var sy = region.Y + (int)((minY - y) / tileH * region.Height);
+                var sw = Math.Max(1, (int)((maxX - minX) / tileW * region.Width));
+                var sh = Math.Max(1, (int)((maxY - minY) / tileH * region.Height));
+                if (sx + sw > region.Right)
+                    sw = region.Right - sx;
+                if (sy + sh > region.Bottom)
+                    sh = region.Bottom - sy;
+                if (sw <= 0 || sh <= 0)
+                    continue;
+                PushTile(
+                    atlas,
+                    new Aabb(new SimVec2(minX, minY), new SimVec2(maxX, maxY)),
+                    new Rectangle(sx, sy, sw, sh),
+                    c00,
+                    c10,
+                    c11,
+                    c01);
+            }
+        }
+    }
+
+    private void DrawSeams(in RenderContext ctx)
+    {
+        foreach (var house in ctx.Houses)
+        {
+            foreach (var opening in house.Openings)
+            {
+                var box = opening.FloorStrip;
+                var stage = ctx.Memory.StageAt((box.Min + box.Max) * 0.5f);
+                if (opening.Kind == "door")
+                {
+                    if (_pass != 0 || stage == MemoryRules.Unseen)
+                        continue;
+                    BlitNamed(box, "дверь", GroundTint(Color.White, stage));
+                    continue;
+                }
+
+                var solid = stage == MemoryRules.Unseen || stage == MemoryRules.Gone;
+                if (!solid)
+                    continue;
+                if (stage == MemoryRules.Unseen)
+                {
+                    if (_pass != 0)
+                        continue;
+                    Blit(box, Surface.Wood, GroundTint(Color.White, stage));
+                    continue;
+                }
+
+                if (_pass != 2)
+                    continue;
+                Blit(box, Surface.Plaster, BodyColor(Color.White, stage));
+            }
+        }
+    }
+
+    private void BlurBodies()
+    {
+        var scene = _targets.Scene;
+        if (scene == null || _memory == null)
+            throw new InvalidOperationException("the body layer is missing");
+        var body = _memory.Techniques["Body"];
+        var pixel = _memory.Parameters["PixelSize"];
+        var radius = _memory.Parameters["BlurTexels"];
+        var premul = _memory.Parameters["PremulTap"];
+        if (body == null || pixel == null || radius == null || premul == null)
+            throw new InvalidOperationException("the body blur is missing");
+        var image = _memory.Parameters["Texture"];
+        if (image == null)
+            throw new InvalidOperationException("the body blur has no scene");
+        _memory.CurrentTechnique = body;
+        image.SetValue(scene);
+        pixel.SetValue(new Vector2(1f / scene.Width, 1f / scene.Height));
+        radius.SetValue(16f);
+        premul.SetValue(0f);
+        _primitives.DrawFullscreen(scene, _memory, BlendState.AlphaBlend);
+    }
+
+    private static Color BodyColor(Color color, int stage) =>
+        Color.Lerp(color, Color.Black, FrameRules.BodyDark(stage));
+
+    // shortcut: 0.45 keeps the atlas readable; 0.82 read as a black cell
+    private static Color GroundAt(SimVec2 point, in RenderContext ctx) =>
+        GroundTint(Color.White, ctx.Memory.StageAt(point));
+
+    private static Color GroundTint(Color color, int stage)
+    {
+        var dark = stage == MemoryRules.Unseen ? 0.45f : 0f;
+        if (stage != MemoryRules.Unseen)
+        {
+            FrameRules.MemoryTint(stage, false, out _, out dark);
+            if (dark > 0.65f)
+                dark = 0.65f;
+        }
+
+        return Color.Lerp(color, Color.Black, dark);
+    }
+
+    private static Color Darken(Color color, int stage)
+    {
+        FrameRules.MemoryTint(stage, false, out _, out var dark);
+        return Color.Lerp(color, Color.Black, dark);
+    }
+
+    private static Color ApplyStage(Color color, int stage, bool wall = false)
+    {
+        FrameRules.MemoryTint(stage, wall, out var fog, out var dark);
+        var mixed = Color.Lerp(color, new Color(150, 156, 160), fog);
+        return Color.Lerp(mixed, Color.Black, dark);
     }
 
     private static Color StageTint(int stage) => stage switch

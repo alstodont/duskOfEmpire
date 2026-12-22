@@ -18,10 +18,10 @@ public sealed class ViewTargets : IDisposable
             return;
 
         Dispose();
-        Scene = Create(device, width, height);
-        MemoryMask = Create(device, width, height);
-        MemoryView = Create(device, width, height);
-        Light = Create(device, width, height);
+        Scene = Create(device, width, height, DepthFormat.None);
+        MemoryMask = Create(device, width, height, DepthFormat.None);
+        MemoryView = Create(device, width, height, DepthFormat.Depth24);
+        Light = Create(device, width, height, DepthFormat.None);
     }
 
     public void Dispose()
@@ -36,6 +36,6 @@ public sealed class ViewTargets : IDisposable
         Light = null;
     }
 
-    private static RenderTarget2D Create(GraphicsDevice device, int width, int height) =>
-        new(device, width, height, false, SurfaceFormat.Color, DepthFormat.None);
+    private static RenderTarget2D Create(GraphicsDevice device, int width, int height, DepthFormat depth) =>
+        new(device, width, height, false, SurfaceFormat.Color, depth, 0, RenderTargetUsage.PreserveContents);
 }

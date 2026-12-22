@@ -2,6 +2,7 @@ using System.Numerics;
 using Arch.Core;
 using DuskOfEmpire.Core.Config;
 using DuskOfEmpire.Core.Ecs;
+using DuskOfEmpire.Core.Map;
 using DuskOfEmpire.Core.Sim;
 
 namespace DuskOfEmpire.Sim.Systems;
@@ -12,6 +13,7 @@ public sealed class NpcSystem : ISimSystem
     private readonly QueryDescription _npcs = new QueryDescription().WithAll<Npc, Pose>();
     private readonly List<Entity> _crabOwners = new();
     private readonly List<Birth> _births = new();
+    private readonly List<Vector2> _zombies = new();
 
     public NpcSystem(IMatchConfig match) => _match = match;
 
@@ -42,6 +44,13 @@ public sealed class NpcSystem : ISimSystem
         });
 
         _births.Clear();
+        _zombies.Clear();
+        var walls = ctx.Walls;
+        world.Query(in _npcs, (ref Npc npc, ref Pose pose) =>
+        {
+            if (npc.Kind == NpcKind.Zombie)
+                _zombies.Add(pose.Position);
+        });
         world.Query(in _npcs, (Entity entity, ref Npc npc, ref Pose pose) =>
         {
             var alive = !world.Get<Vital>(playerEntity).Gone;
@@ -54,6 +63,12 @@ public sealed class NpcSystem : ISimSystem
                     break;
                 case NpcKind.Womb:
                     StepWomb(entity, ref npc, pose.Position, dt, womb);
+                    if (!npc.Touched && NpcRules.Overlap(pose.Position, half, player, playerHalf))
+                        npc.Touched = true;
+                    npc.Travel += Approach(collision, NpcRules.WombPoint(pose.Position, player, npc.Touched), dt, NpcRules.ApproachMps, half, ref pose);
+                    break;
+                case NpcKind.Crab:
+                    npc.Travel += Approach(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
                     break;
                 case NpcKind.Herder:
                     StepHerder(ref npc, pose.Position, player, dt, herder);
@@ -70,16 +85,17 @@ public sealed class NpcSystem : ISimSystem
                     break;
                 case NpcKind.Beast:
                     npc.Travel += Approach(collision, player, dt, NpcRules.BeastMps, half, ref pose);
+                    // the step clip is not an attack; 1 then 3 stay on spread and close
                     Strike(world, playerEntity, player, playerHalf, ref npc, pose, dt, alive, 2, true);
                     break;
                 case NpcKind.Modest:
                     if (NpcRules.ModestCloses(player, facing, pose.Position, stanceRange, stanceHalf))
-                        npc.Travel += Approach(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
+                        npc.Travel += Approach(collision, player, dt, NpcRules.ModestMps, half, ref pose);
+                    // the pointing clip is not this strike; the back hit stays 1
                     Strike(world, playerEntity, player, playerHalf, ref npc, pose, dt, alive, 1, false);
                     break;
                 case NpcKind.Stalker:
-                    if (npc.Health < NpcRules.StalkerHealth)
-                        npc.Travel += Approach(collision, NpcRules.AwayPoint(pose.Position, player), dt, NpcRules.ApproachMps, half, ref pose);
+                    StepStalker(world, collision, walls, player, dt, ref npc, ref pose, half);
                     break;
                 case NpcKind.Hunter:
                     StepHunter(world, collision, playerEntity, player, playerHalf, stanceRange, stanceHalf, tickRate, dt, ref npc, ref pose, alive);
@@ -102,7 +118,10 @@ public sealed class NpcSystem : ISimSystem
         if (delta.LengthSquared() > 0.0001f)
         {
             var length = delta.Length();
-            blocked = collision.Cast(pose.Position, delta / length, length) < length - 0.001f;
+            var step = mps * dt;
+            var probe = step < length ? step : length;
+            // a wall on the far line used to cancel the step; only the next step blocks
+            blocked = probe > 0.0001f && collision.Cast(pose.Position, delta / length, probe) < probe - 0.001f;
             pose.FacingRadians = MathF.Atan2(delta.Y, delta.X);
         }
 
@@ -150,8 +169,123 @@ public sealed class NpcSystem : ISimSystem
         vital.Rise = 0f;
     }
 
+    private void StepStalker(
+        World world,
+        ICollisionWorld collision,
+        IReadOnlyList<ICollider>? walls,
+        Vector2 player,
+        float dt,
+        ref Npc npc,
+        ref Pose pose,
+        float half)
+    {
+        var sees = Sees(collision, pose.Position, player);
+        if (sees)
+            npc.Touched = true;
+        if (npc.Touched)
+            npc.Clock += dt;
+
+        var nearby = 0;
+        for (var i = 0; i < _zombies.Count; i++)
+        {
+            if (Vector2.Distance(_zombies[i], pose.Position) <= NpcRules.StalkerCallM)
+                nearby++;
+        }
+
+        if (npc.Clock >= NpcRules.StalkerPursueSec || nearby < NpcRules.StalkerPack)
+        {
+            npc.ShotWait += dt;
+            if (npc.ShotWait >= NpcRules.StalkerSpawnSec)
+            {
+                npc.ShotWait -= NpcRules.StalkerSpawnSec;
+                var point = pose.Position + new Vector2(0.9f, 0f);
+                if (Vector2.DistanceSquared(point, player) < 0.04f)
+                    point += new Vector2(0f, 1f);
+                var delta = player - point;
+                var facing = delta.LengthSquared() < 0.0001f ? 0f : MathF.Atan2(delta.Y, delta.X);
+                // shortcut: spawn points are phase 5.6, so the extra zombie stands beside the stalker
+                _births.Add(new Birth(NpcKind.Zombie, point, facing, default));
+            }
+        }
+
+        if (npc.Health < NpcRules.StalkerHealth)
+        {
+            var flee = NpcRules.StalkerFleeMps(npc.Flee);
+            npc.Flee += dt;
+            npc.Travel += Approach(collision, NpcRules.AwayPoint(pose.Position, player), dt, flee, half, ref pose);
+            return;
+        }
+
+        if (Hide(walls, collision, pose.Position, player, half, out var spot))
+            npc.Travel += Approach(collision, spot, dt, NpcRules.ApproachMps, half, ref pose);
+        else if (!sees)
+            npc.Travel += Approach(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
+    }
+
+    private static bool Sees(ICollisionWorld collision, Vector2 from, Vector2 player)
+    {
+        var delta = player - from;
+        var length = delta.Length();
+        if (length < 0.05f)
+            return true;
+        return collision.Cast(from, delta / length, length) >= length - 0.05f;
+    }
+
+    private static bool Hide(
+        IReadOnlyList<ICollider>? walls,
+        ICollisionWorld collision,
+        Vector2 from,
+        Vector2 player,
+        float half,
+        out Vector2 spot)
+    {
+        spot = from;
+        if (walls == null)
+            return false;
+        var best = float.MaxValue;
+        var found = false;
+        for (var i = 0; i < walls.Count; i++)
+        {
+            var box = walls[i].Bounds;
+            var center = (box.Min + box.Max) * 0.5f;
+            var c0 = new Vector2(box.Min.X, box.Min.Y);
+            var c1 = new Vector2(box.Max.X, box.Min.Y);
+            var c2 = new Vector2(box.Max.X, box.Max.Y);
+            var c3 = new Vector2(box.Min.X, box.Max.Y);
+            for (var c = 0; c < 4; c++)
+            {
+                var corner = c == 0 ? c0 : c == 1 ? c1 : c == 2 ? c2 : c3;
+                var outDir = corner - center;
+                if (outDir.LengthSquared() < 0.0001f)
+                    continue;
+                outDir /= outDir.Length();
+                var candidate = corner + outDir * (half + 0.05f);
+                if (!Sees(collision, candidate, player))
+                    continue;
+                var distance = Vector2.DistanceSquared(from, candidate);
+                if (distance >= best)
+                    continue;
+                best = distance;
+                spot = candidate;
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
     private void StepWomb(Entity entity, ref Npc npc, Vector2 position, float dt, WombSection womb)
     {
+        if (npc.Clip >= 0)
+        {
+            npc.ClipTime += dt;
+            if (npc.ClipTime >= 1f / FrameRules.MaxCycles)
+            {
+                npc.Clip = -1;
+                npc.ClipTime = 0f;
+            }
+        }
+
         if (womb.PeriodSec <= 0f)
             return;
         npc.Clock += dt;
@@ -166,7 +300,14 @@ public sealed class NpcSystem : ISimSystem
         }
 
         var cap = NpcRules.CrabCap(npc.Health, NpcRules.WombHealth, womb.CapFull, womb.CapHurt);
+        // the birth clip draws one crab; the litter and crab health stay on the host
         var litter = NpcRules.Litter(alive, cap, womb.Litter);
+        if (litter > 0)
+        {
+            npc.Clip = 0;
+            npc.ClipTime = 0f;
+        }
+
         // shortcut: 0.3 m only separates the litter from the womb; the shield radius is unset, so hits stay on the womb
         var ring = NpcRules.Half(NpcKind.Womb) + NpcRules.Half(NpcKind.Crab) + 0.3f;
         for (var i = 0; i < litter; i++)
@@ -238,7 +379,7 @@ public sealed class NpcSystem : ISimSystem
             AdvanceHunter(world, collision, playerEntity, player, playerHalf, stanceRange, stanceHalf, tickRate, dt, ref npc, pose);
         }
 
-        if (npc.ShotWait < StrikeRules.ClipSec)
+        if (npc.ShotWait < 1f / FrameRules.MaxCycles)
             return;
         npc.Flashing = false;
         npc.ShotWait = 0f;

@@ -1,10 +1,10 @@
 {
   "Memory": {
-    "MemoryClearSec": 15,
+    "MemoryClearSec": 20,
     "MemoryLightSec": 30,
     "MemoryStrongSec": 45,
-    "MemorySilhouetteSec": 55,
-    "MemoryClassShiftSec": 20
+    "MemorySilhouetteSec": 45,
+    "MemoryClassShiftSec": 5
   },
   "Pvpve": {},
   "Womb": {
@@ -38,7 +38,7 @@
   "KickDamage": 1,
   "PlayerMassKg": 80,
   "CrateMassKg": 15,
-  "NearSightM": 0.5,
+  "NearSightM": 0.75,
   "PrimaryRangeM": 12,
   "SecondaryRangeM": 6
 }

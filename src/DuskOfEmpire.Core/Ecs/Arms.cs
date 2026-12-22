@@ -16,6 +16,7 @@ public struct Arms
     public Vector2 KickTo;
     public bool Flashing;
     public float FlashTime;
+    public bool FireWaiting;
     public bool KickPlaying;
     public float KickTime;
     public bool KickSpent;

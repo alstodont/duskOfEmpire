@@ -2,6 +2,7 @@ using System.Numerics;
 using Arch.Core;
 using DuskOfEmpire.Core.Ecs;
 using DuskOfEmpire.Core.Map;
+using DuskOfEmpire.Core.Math;
 
 namespace DuskOfEmpire.Core.Sim;
 
@@ -32,7 +33,10 @@ public interface IClientMemory
     float PhantomFacing { get; }
     bool PhantomSwing { get; }
     bool PhantomShot { get; }
+    bool PhantomHidden { get; }
     int PhantomClip { get; }
+    float PhantomClipTime { get; }
+    FigureLook PhantomLook { get; }
     IReadOnlyList<MapMark> Visited { get; }
 }
 
@@ -105,6 +109,7 @@ public readonly struct SimContext
     public float SecondaryRangeM { get; init; }
     public float KickDamage { get; init; }
     public Passage? Passage { get; init; }
+    public IReadOnlyList<ICollider> Walls { get; init; }
 }
 
 public readonly struct RenderContext
@@ -118,7 +123,9 @@ public readonly struct RenderContext
     public float NearSightM { get; init; }
     public float StanceRangeM { get; init; }
     public float StanceHalfAngleDeg { get; init; }
+    public bool LampOn { get; init; }
     public bool ShowShot { get; init; }
+    public Vector2 ShotFrom { get; init; }
     public Vector2 ShotTo { get; init; }
     public bool ShowKick { get; init; }
     public Vector2 KickTo { get; init; }
@@ -134,4 +141,12 @@ public readonly struct RenderContext
     public bool ShotFlying { get; init; }
     public Vector2 Cabinet { get; init; }
     public Vector2 CabinetHalf { get; init; }
+    public bool PlayerFlashing { get; init; }
+    public float PlayerFlashTime { get; init; }
+    public bool PlayerKicking { get; init; }
+    public float PlayerKickTime { get; init; }
+    public float PlayerDown { get; init; }
+    public float PlayerRise { get; init; }
+    public IReadOnlyList<Vector2> Allies { get; init; }
+    public IReadOnlyList<Aabb> Blocks { get; init; }
 }
