@@ -152,4 +152,9 @@ public readonly struct RenderContext
     public float PlayerRise { get; init; }
     public IReadOnlyList<Vector2> Allies { get; init; }
     public IReadOnlyList<Aabb> Blocks { get; init; }
+    public Vector2 Capture0 { get; init; }
+    public Vector2 Capture1 { get; init; }
+    public Vector2 Capture2 { get; init; }
+    public float CaptureRadiusM { get; init; }
+    public int NodesCaptured { get; init; }
 }

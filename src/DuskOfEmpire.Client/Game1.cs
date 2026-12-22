@@ -89,7 +89,7 @@ public sealed class Game1 : Game
             _lampOn = !_lampOn;
         if (_client is not null
             && _memory is not null
-            && _client.Host.PlayerVital.Gone
+            && (_client.Host.PlayerVital.Gone || _client.Host.AttemptWon)
             && keys.IsKeyDown(Keys.R)
             && !_lampKeys.IsKeyDown(Keys.R))
         {
@@ -201,6 +201,11 @@ public sealed class Game1 : Game
             PlayerRise = vital.Rise,
             Allies = System.Array.Empty<System.Numerics.Vector2>(),
             Blocks = _shade,
+            Capture0 = _client.Host.NodeCenter(0),
+            Capture1 = _client.Host.NodeCenter(1),
+            Capture2 = _client.Host.NodeCenter(2),
+            CaptureRadiusM = _client.Host.CaptureRadiusM,
+            NodesCaptured = _client.Host.NodesCaptured,
         });
         _overlay.Draw(
             gameTime,

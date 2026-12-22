@@ -77,8 +77,29 @@ public sealed class HostWorld : ISimClock, IDisposable
     public int WavesLaunched => _horde.Waves;
     public float CaptureProgress => _horde.Progress;
     public bool PlayerInCapture => _horde.PlayerInside;
-    public Vector2 CaptureCenter => new(Match.Snapshot.Horde.CaptureX, Match.Snapshot.Horde.CaptureY);
+    public Vector2 CaptureCenter => NodeCenter(_horde.Active);
     public float CaptureRadiusM => Match.Snapshot.Horde.CaptureRadiusM;
+    public int ActiveNode => _horde.Active;
+    public int NodesCaptured => _horde.CapturedCount;
+    public bool AttemptWon => _horde.Won;
+    public int NodeCount => _horde.Nodes.Length;
+
+    public Vector2 NodeCenter(int node)
+    {
+        var horde = Match.Snapshot.Horde;
+        return node switch
+        {
+            1 => new Vector2(horde.Node2X, horde.Node2Y),
+            2 => new Vector2(horde.Node3X, horde.Node3Y),
+            _ => new Vector2(horde.CaptureX, horde.CaptureY),
+        };
+    }
+
+    public int NodeWaves(int node) =>
+        (uint)node < (uint)_horde.Nodes.Length ? _horde.Nodes[node].Waves : 0;
+
+    public bool NodeCaptured(int node) =>
+        (uint)node < (uint)_horde.Nodes.Length && _horde.Nodes[node].Captured;
 
     public int HealthOf(NpcKind kind)
     {

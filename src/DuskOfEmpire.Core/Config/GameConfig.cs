@@ -36,21 +36,41 @@ public sealed class NoiseSection
     public float LoseSec { get; set; } = 2f;
 }
 
-// Demo starters: one capture pad on the current quarter, two waves.
+// Demo starters: three capture pads on the quarter, waves 2/2/3.
 public sealed class HordeSection
 {
     public float CaptureX { get; set; } = 6f;
     public float CaptureY { get; set; } = 0.4f;
+    public float Node2X { get; set; } = 10f;
+    public float Node2Y { get; set; } = 26f;
+    public float Node3X { get; set; } = 10f;
+    public float Node3Y { get; set; } = 40f;
     public float CaptureRadiusM { get; set; } = 2.2f;
     public float CaptureSec { get; set; } = 8f;
+    public float Node3CaptureSec { get; set; } = 14f;
     public int Wave1Count { get; set; } = 3;
     public int Wave2Count { get; set; } = 4;
+    public int Node2Wave1Count { get; set; } = 3;
+    public int Node2Wave2Count { get; set; } = 4;
+    public int Node3Wave1Count { get; set; } = 3;
+    public int Node3Wave2Count { get; set; } = 4;
+    public int Node3Wave3Count { get; set; } = 5;
     public float WaveGapSec { get; set; } = 6f;
     public float WaveSpawnM { get; set; } = 14f;
     public float SeparateM { get; set; } = 0.9f;
     public float CoverX { get; set; } = 6f;
     public float CoverY { get; set; } = 10.2f;
     public int CoverCount { get; set; } = 3;
+    public float Node1FromX { get; set; } = 6f;
+    public float Node1FromY { get; set; } = 16f;
+    public float Node2FromX { get; set; } = -6f;
+    public float Node2FromY { get; set; } = 22f;
+    public float Node3FromX { get; set; } = 10f;
+    public float Node3FromY { get; set; } = 56f;
+    public float WombX { get; set; } = 14f;
+    public float WombY { get; set; } = 26f;
+    public float StalkerX { get; set; } = 5.5f;
+    public float StalkerY { get; set; } = 42f;
 }
 
 public sealed class ItemSection;

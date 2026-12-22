@@ -165,6 +165,7 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         _device.SetRenderTarget(_targets.MemoryView);
         BlurBodies();
         _primitives.Begin(view);
+        DrawCaptures(ctx);
         DrawMarks(ctx);
         DrawAllies(ctx);
         _primitives.End();
@@ -183,6 +184,22 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         DrawContactShadows(ctx);
         _figures.Draw(ctx, _camera);
         DrawMinimap(ctx);
+    }
+
+    private void DrawCaptures(in RenderContext ctx)
+    {
+        if (ctx.CaptureRadiusM <= 0f)
+            return;
+        DrawPad(ctx.Capture0, ctx.CaptureRadiusM, ctx.NodesCaptured > 0);
+        DrawPad(ctx.Capture1, ctx.CaptureRadiusM, ctx.NodesCaptured > 1);
+        DrawPad(ctx.Capture2, ctx.CaptureRadiusM, ctx.NodesCaptured > 2);
+    }
+
+    private void DrawPad(SimVec2 center, float radius, bool captured)
+    {
+        var half = new SimVec2(radius, radius);
+        var color = captured ? new Color(72, 112, 78) : new Color(168, 132, 64);
+        _primitives.DrawAabb(Aabb.FromCenter(center, half), color);
     }
 
     private void DrawMarks(in RenderContext ctx)

@@ -270,6 +270,128 @@ public sealed class SimSmoke
     }
 
     [Fact]
+    public void Quarter_holds_three_capture_nodes()
+    {
+        using var host = Quarter();
+        Assert.Equal(3, host.NodeCount);
+        Assert.Equal(new Vector2(6f, 0.4f), host.NodeCenter(0));
+        Assert.True(Vector2.Distance(host.NodeCenter(0), host.NodeCenter(1)) > host.CaptureRadiusM * 2f);
+        Assert.True(Vector2.Distance(host.NodeCenter(1), host.NodeCenter(2)) > host.CaptureRadiusM * 2f);
+        var path = MapPath();
+        var file = MapFile.Read(path);
+        var data = file.Build(host.Match.PlayerHalfM);
+        Assert.Equal(new Vector2(6f, -2f), data.Spawn);
+        Assert.True(file.Houses.Count >= 3);
+        using var mapped = new HostWorld(host.Match, data);
+        Assert.Equal(3, mapped.NodeCount);
+        var half = new Vector2(host.Match.PlayerHalfM, host.Match.PlayerHalfM);
+        for (var n = 0; n < 3; n++)
+        {
+            var body = Aabb.FromCenter(mapped.NodeCenter(n), half);
+            foreach (var wall in data.Colliders)
+                Assert.False(wall.Bounds.Overlaps(body));
+        }
+    }
+
+    [Fact]
+    public void Full_pass_launches_two_then_two_then_three_waves()
+    {
+        using var host = Quarter();
+        HoldNode(host, 0);
+        Assert.Equal(2, host.NodeWaves(0));
+        Assert.Equal(0, host.NodeWaves(1));
+        HoldNode(host, 1);
+        Assert.Equal(2, host.NodeWaves(0));
+        Assert.Equal(2, host.NodeWaves(1));
+        Assert.True(host.Count(NpcKind.Womb) >= 1);
+        HoldNode(host, 2);
+        Assert.Equal(2, host.NodeWaves(0));
+        Assert.Equal(2, host.NodeWaves(1));
+        Assert.Equal(3, host.NodeWaves(2));
+        Assert.Equal(7, host.WavesLaunched);
+        Assert.True(host.Count(NpcKind.Stalker) >= 1);
+        Assert.True(host.AttemptWon);
+        Assert.Equal(3, host.NodesCaptured);
+        var leftover = host.Count(NpcKind.Zombie);
+        Assert.True(leftover > host.Match.Snapshot.Horde.CoverCount);
+    }
+
+    [Fact]
+    public void Leave_and_return_does_not_repeat_later_node_waves()
+    {
+        using var host = Quarter();
+        HoldNode(host, 0);
+        WalkTo(host, host.NodeCenter(1));
+        Assert.True(host.CaptureStarted);
+        Assert.Equal(1, host.NodeWaves(1));
+        var afterFirst = host.Count(NpcKind.Zombie);
+        WalkTo(host, host.NodeCenter(1) + new Vector2(0f, -6f));
+        Assert.False(host.PlayerInCapture);
+        var paused = host.CaptureProgress;
+        WalkTo(host, host.NodeCenter(1));
+        Assert.True(host.PlayerInCapture);
+        Assert.Equal(1, host.NodeWaves(1));
+        Assert.True(host.CaptureProgress >= paused);
+        Assert.True(host.Count(NpcKind.Zombie) <= afterFirst + host.Match.Snapshot.Horde.Node2Wave2Count + 2);
+        Step(host, (int)(host.Match.Snapshot.Horde.WaveGapSec * host.TickRate) + 2);
+        Assert.Equal(2, host.NodeWaves(1));
+        var afterSecond = host.Count(NpcKind.Zombie);
+        WalkTo(host, host.NodeCenter(1) + new Vector2(0f, -6f));
+        WalkTo(host, host.NodeCenter(1));
+        Assert.Equal(2, host.NodeWaves(1));
+        Assert.Equal(afterSecond, host.Count(NpcKind.Zombie));
+    }
+
+    [Fact]
+    public void Shot_and_crabs_do_not_change_scenario_waves()
+    {
+        using var host = Quarter();
+        WalkTo(host, host.NodeCenter(0));
+        Assert.Equal(1, host.WavesLaunched);
+        var aim = host.PlayerPose.Position + new Vector2(0f, 4f);
+        host.Input = new InputFrame(Vector2.Zero, aim, fire: true);
+        Step(host, 8);
+        host.PlaceAt(NpcKind.Womb, host.PlayerPose.Position + new Vector2(6f, 0f));
+        host.PlaceAt(NpcKind.Crab, host.PlayerPose.Position + new Vector2(1.2f, 0f));
+        Step(host, (int)(host.Match.Snapshot.Horde.WaveGapSec * host.TickRate) + 2);
+        Assert.Equal(2, host.NodeWaves(0));
+        Assert.Equal(2, host.WavesLaunched);
+        Assert.True(host.Count(NpcKind.Crab) >= 1);
+    }
+
+    [Fact]
+    public void Restart_after_win_or_death_clears_the_attempt()
+    {
+        using var won = Quarter();
+        HoldNode(won, 0);
+        HoldNode(won, 1);
+        HoldNode(won, 2);
+        Assert.True(won.AttemptWon);
+        var memory = new ClientMemory();
+        memory.PlacePhantom();
+        won.Restart();
+        memory.Reset();
+        AssertClean(won, memory);
+
+        using var lost = Quarter();
+        lost.Place(NpcKind.Zombie);
+        var gone = false;
+        for (var i = 0; i < 30 * 40 && !gone; i++)
+        {
+            Step(lost, 1);
+            gone = lost.PlayerVital.Gone;
+        }
+
+        Assert.True(gone);
+        lost.Restart();
+        memory.PlacePhantom();
+        memory.Reset();
+        AssertClean(lost, memory);
+        Assert.True(lost.Match.RespawnPvpveSec > 0);
+        Assert.False(lost.PlayerVital.Gone);
+    }
+
+    [Fact]
     public void Memory_reset_forgets_the_attempt()
     {
         var match = new MatchConfig(new GameConfig());
@@ -305,6 +427,99 @@ public sealed class SimSmoke
             default,
             default);
         Assert.Equal(MemoryRules.Unseen, memory.StageAt(new Vector2(2f, 0f)));
+    }
+
+    private static void HoldNode(HostWorld host, int node)
+    {
+        WalkTo(host, host.NodeCenter(node));
+        var guard = 0;
+        var need = node == 2 && host.Match.Snapshot.Horde.Node3CaptureSec > 0f
+            ? host.Match.Snapshot.Horde.Node3CaptureSec
+            : host.Match.Snapshot.Horde.CaptureSec;
+        var waveTicks = (int)(host.Match.Snapshot.Horde.WaveGapSec * host.TickRate) * (node == 2 ? 2 : 1) + 4;
+        var needTicks = (int)(need * host.TickRate) + 4;
+        var wait = needTicks > waveTicks ? needTicks : waveTicks;
+        while ((!host.NodeCaptured(node) || host.NodeWaves(node) < (node == 2 ? 3 : 2)) && guard < wait + 90)
+        {
+            FightNear(host);
+            Step(host, 1);
+            guard++;
+            if (host.PlayerVital.Gone)
+                throw new InvalidOperationException("the shooter died before the node closed");
+            if (Vector2.Distance(host.PlayerPose.Position, host.NodeCenter(node)) > host.CaptureRadiusM * 0.6f)
+                WalkTo(host, host.NodeCenter(node));
+        }
+
+        Assert.True(host.NodeCaptured(node));
+        Assert.Equal(node == 2 ? 3 : 2, host.NodeWaves(node));
+    }
+
+    private static void WalkTo(HostWorld host, Vector2 target)
+    {
+        for (var i = 0; i < 240; i++)
+        {
+            var delta = target - host.PlayerPose.Position;
+            if (delta.Length() <= 0.35f)
+                return;
+            var step = delta.Length() > 1f ? Vector2.Normalize(delta) : delta;
+            host.Input = new InputFrame(step, target);
+            Step(host, 1);
+            if (host.PlayerVital.Gone)
+                throw new InvalidOperationException("the shooter died on the way");
+        }
+
+        throw new InvalidOperationException("the walker did not reach the node");
+    }
+
+    private static void FightNear(HostWorld host)
+    {
+        var target = host.PlayerPose.Position + new Vector2(0f, 4f);
+        var best = host.Match.StanceRangeM + 0.2f;
+        var found = false;
+        foreach (var body in host.Bodies)
+        {
+            var distance = Vector2.Distance(body.Position, host.PlayerPose.Position);
+            if (distance >= best)
+                continue;
+            best = distance;
+            target = body.Position;
+            found = true;
+        }
+
+        host.Input = new InputFrame(Vector2.Zero, target, fire: found);
+    }
+
+    private static void AssertClean(HostWorld host, ClientMemory memory)
+    {
+        Assert.False(host.PlayerVital.Gone);
+        Assert.False(host.AttemptWon);
+        Assert.Equal(NpcRules.PlayerHealth, host.PlayerVital.Health);
+        Assert.Equal(0, host.TickIndex);
+        Assert.Equal(0, host.WavesLaunched);
+        Assert.Equal(0, host.NodesCaptured);
+        Assert.Equal(0f, host.CaptureProgress);
+        Assert.Equal(0f, host.LastNoiseRadiusM);
+        Assert.False(host.CaptureStarted);
+        Assert.Equal(host.Match.Snapshot.Horde.CoverCount, host.Count(NpcKind.Zombie));
+        Assert.Equal(0, host.Count(NpcKind.Womb));
+        Assert.Equal(0, host.Count(NpcKind.Stalker));
+        Assert.Equal(0, host.Count(NpcKind.Crab));
+        Assert.False(memory.HasPhantom);
+        Assert.Empty(memory.Visited);
+    }
+
+    private static string MapPath()
+    {
+        var dir = AppContext.BaseDirectory;
+        for (var i = 0; i < 10 && dir != null; i++)
+        {
+            var path = Path.Combine(dir, "data", "maps", "test_city.json");
+            if (File.Exists(path))
+                return path;
+            dir = Path.GetDirectoryName(dir);
+        }
+
+        throw new InvalidOperationException("the quarter map was not next to the test host");
     }
 
     private static HostWorld World()
