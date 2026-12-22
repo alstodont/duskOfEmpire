@@ -71,12 +71,10 @@ public sealed class CombatSystem : ISimSystem
         StepKick(ctx, pose, ref arms, direction);
     }
 
-    // shortcut: an open street has no wall, so the ray ends at 64 m
-    private const float OpenRayM = 64f;
-
     private void AdvanceShot(in SimContext ctx, Pose pose, ref Arms arms)
     {
-        var step = NpcRules.RayStep(ctx.StanceRangeM, ctx.TickRate, ctx.FixedDt);
+        var remain = ctx.StanceRangeM - arms.ShotTraveled;
+        var step = MathF.Min(NpcRules.RayStep(ctx.StanceRangeM, ctx.TickRate, ctx.FixedDt), remain);
         if (step <= 0.0001f)
         {
             arms.ShotFlying = false;
@@ -84,6 +82,13 @@ public sealed class CombatSystem : ISimSystem
         }
 
         var start = arms.ShotFrom + arms.ShotDir * arms.ShotTraveled;
+        step = ClipToSector(pose, start, arms.ShotDir, step, ctx.StanceRangeM, ctx.StanceHalfAngleDeg);
+        if (step <= 0.0001f)
+        {
+            arms.ShotFlying = false;
+            return;
+        }
+
         var world = ctx.World;
         var best = ctx.Collision.Cast(start, arms.ShotDir, step);
         Entity struck = default;
@@ -102,7 +107,8 @@ public sealed class CombatSystem : ISimSystem
         arms.ShotTo = arms.ShotFrom + arms.ShotDir * arms.ShotTraveled;
         arms.ShowShot = true;
         arms.ShotLife = 0.2f;
-        if (struckAny)
+        var inside = Sight.InCone(pose.Position, pose.FacingRadians, arms.ShotTo, ctx.StanceRangeM + 0.02f, ctx.StanceHalfAngleDeg);
+        if (struckAny && inside)
         {
             ref var npc = ref world.Get<Npc>(struck);
             npc.Health = NpcRules.AfterRay(npc.Health);
@@ -119,7 +125,7 @@ public sealed class CombatSystem : ISimSystem
             }
             arms.ShotFlying = false;
         }
-        else if (best < step - 0.0001f || arms.ShotTraveled >= OpenRayM)
+        else if (!inside || best < step - 0.0001f || arms.ShotTraveled >= ctx.StanceRangeM - 0.0001f)
         {
             arms.ShotFlying = false;
         }
@@ -184,5 +190,31 @@ public sealed class CombatSystem : ISimSystem
         }
 
         return hit;
+    }
+
+    private static float ClipToSector(
+        Pose pose,
+        Vector2 start,
+        Vector2 dir,
+        float step,
+        float range,
+        float halfAngleDeg)
+    {
+        var end = start + dir * step;
+        if (Sight.InCone(pose.Position, pose.FacingRadians, end, range + 0.02f, halfAngleDeg))
+            return step;
+        var lo = 0f;
+        var hi = step;
+        for (var i = 0; i < 12; i++)
+        {
+            var mid = (lo + hi) * 0.5f;
+            var point = start + dir * mid;
+            if (Sight.InCone(pose.Position, pose.FacingRadians, point, range + 0.02f, halfAngleDeg))
+                lo = mid;
+            else
+                hi = mid;
+        }
+
+        return lo;
     }
 }

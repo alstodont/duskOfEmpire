@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using DuskOfEmpire.Core.Config;
+using DuskOfEmpire.Core.Ecs;
 using DuskOfEmpire.Core.Map;
 using DuskOfEmpire.Core.Math;
 using DuskOfEmpire.Core.Sim;
@@ -16,7 +17,7 @@ namespace DuskOfEmpire.Client;
 
 public sealed class Game1 : Game
 {
-    // shortcut: drop leftover time above 5 steps per frame until hitch budget is measured
+    // shortcut: cap catch-up at 5 steps per frame until hitch budget is measured
     private const int MaxStepsPerFrame = 5;
 
     private bool _lampOn = true;
@@ -38,6 +39,7 @@ public sealed class Game1 : Game
     private CubeRenderer? _renderer;
     private DebugOverlay? _overlay;
     private ClientMemory? _memory;
+    private readonly List<NpcView> _drawBodies = new();
     private float _accumulator;
     private bool _reloadPrefs;
 
@@ -85,6 +87,17 @@ public sealed class Game1 : Game
             Exit();
         if (keys.IsKeyDown(Keys.F) && !_lampKeys.IsKeyDown(Keys.F))
             _lampOn = !_lampOn;
+        if (_client is not null
+            && _memory is not null
+            && _client.Host.PlayerVital.Gone
+            && keys.IsKeyDown(Keys.R)
+            && !_lampKeys.IsKeyDown(Keys.R))
+        {
+            _client.Host.Restart();
+            _memory.Reset();
+            _accumulator = 0f;
+        }
+
         _lampKeys = keys;
         if (_client is null || _prefs is null || _renderer is null)
             return;
@@ -95,7 +108,7 @@ public sealed class Game1 : Game
             _prefs = ConfigLoader.LoadClient(Path.Combine(_dataRoot, "client.json"));
         }
 
-        var pose = _client.Host.PlayerPose;
+        var pose = BlendPose(_client.Host.PreviousPlayerPose, _client.Host.PlayerPose, Alpha());
         _camera.LookAt(pose.Position);
         var mouse = Mouse.GetState();
         var aim = _camera.ScreenToWorld(new Vector2(mouse.X, mouse.Y), GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
@@ -113,8 +126,8 @@ public sealed class Game1 : Game
             steps++;
         }
 
-        if (steps == MaxStepsPerFrame)
-            _accumulator = 0f;
+        if (steps == MaxStepsPerFrame && _accumulator >= fixedDt)
+            _accumulator %= fixedDt;
         if (steps > 0)
             _input.Spent();
 
@@ -130,11 +143,13 @@ public sealed class Game1 : Game
             return;
         }
 
-        var pose = _client.Host.PlayerPose;
+        var alpha = Alpha();
+        var pose = BlendPose(_client.Host.PreviousPlayerPose, _client.Host.PlayerPose, alpha);
+        BlendBodies(alpha);
         var arms = _client.Host.PlayerArms;
         var vital = _client.Host.PlayerVital;
         _camera.LookAt(pose.Position);
-        FillShade();
+        FillShade(pose.Position);
         _memory.Advance(
             (float)gameTime.ElapsedGameTime.TotalSeconds,
             pose.Position,
@@ -144,7 +159,7 @@ public sealed class Game1 : Game
             _maps.File.Views,
             _maps.File.CellSizeM,
             _shade,
-            _client.Host.Bodies,
+            _drawBodies,
             arms.ShowShot,
             arms.ShotFrom,
             arms.ShotTo,
@@ -170,7 +185,7 @@ public sealed class Game1 : Game
             Houses = _maps.File.Views,
             Memory = _memory,
             MapCellM = _maps.File.CellSizeM,
-            Bodies = _client.Host.Bodies,
+            Bodies = _drawBodies,
             PlayerPresent = !vital.Gone,
             MoveSpeedMps = _client.Host.Match.MoveSpeedMps,
             Weapon = arms.Weapon,
@@ -202,23 +217,83 @@ public sealed class Game1 : Game
         base.Draw(gameTime);
     }
 
-    private void FillShade()
+    private void FillShade(System.Numerics.Vector2 player)
     {
         _shade.Clear();
         foreach (var collider in _client!.Host.Colliders)
             _shade.Add(collider.Bounds);
         var half = _client.Host.CabinetHalf;
-        var player = _client.Host.PlayerPose.Position;
         if (half.X > 0f
             && !HouseView.RoofCovers(_maps!.File.Views, _client.Host.Cabinet, player, _client.Host.Match.RoofHideRadiusM))
             _shade.Add(Aabb.FromCenter(_client.Host.Cabinet, half));
-        foreach (var body in _client.Host.Bodies)
+        foreach (var body in _drawBodies)
         {
             if (_memory!.StageAt(body.Position) == MemoryRules.Unseen)
                 continue;
             var bodyHalf = NpcRules.Half(body.Kind);
             _shade.Add(Aabb.FromCenter(body.Position, new System.Numerics.Vector2(bodyHalf, bodyHalf)));
         }
+    }
+
+    private float Alpha()
+    {
+        var dt = 1f / _client!.Host.TickRate;
+        if (dt <= 0f)
+            return 1f;
+        var alpha = _accumulator / dt;
+        if (alpha < 0f)
+            return 0f;
+        return alpha > 1f ? 1f : alpha;
+    }
+
+    private static Pose BlendPose(Pose from, Pose to, float alpha) => new()
+    {
+        Position = System.Numerics.Vector2.Lerp(from.Position, to.Position, alpha),
+        FacingRadians = LerpAngle(from.FacingRadians, to.FacingRadians, alpha),
+        AimRadians = LerpAngle(from.AimRadians, to.AimRadians, alpha),
+    };
+
+    private void BlendBodies(float alpha)
+    {
+        _drawBodies.Clear();
+        var previous = _client!.Host.PreviousBodies;
+        var current = _client.Host.Bodies;
+        if (previous.Count != current.Count)
+        {
+            for (var i = 0; i < current.Count; i++)
+                _drawBodies.Add(current[i]);
+            return;
+        }
+
+        for (var i = 0; i < current.Count; i++)
+        {
+            var from = previous[i];
+            var to = current[i];
+            if (from.Kind != to.Kind)
+            {
+                _drawBodies.Add(to);
+                continue;
+            }
+
+            _drawBodies.Add(to with
+            {
+                Position = System.Numerics.Vector2.Lerp(from.Position, to.Position, alpha),
+                FacingRadians = LerpAngle(from.FacingRadians, to.FacingRadians, alpha),
+                Travel = from.Travel + (to.Travel - from.Travel) * alpha,
+                TracerAt = System.Numerics.Vector2.Lerp(from.TracerAt, to.TracerAt, alpha),
+            });
+        }
+    }
+
+    private static float LerpAngle(float from, float to, float alpha)
+    {
+        var turn = MathF.PI * 2f;
+        var delta = (to - from) % turn;
+        if (delta > MathF.PI)
+            delta -= turn;
+        if (delta < -MathF.PI)
+            delta += turn;
+        return from + delta * alpha;
     }
 
     protected override void UnloadContent()

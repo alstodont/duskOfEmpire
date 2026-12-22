@@ -56,6 +56,21 @@ public sealed class ClientMemory : IClientMemory
     public FigureLook PhantomLook => _phantomLook;
     public IReadOnlyList<MapMark> Visited => _visited;
 
+    public void Reset()
+    {
+        _age.Clear();
+        _ids.Clear();
+        _visited.Clear();
+        _visitedSet.Clear();
+        _truth.Clear();
+        _static.Clear();
+        _roofs.Clear();
+        _hasPhantom = false;
+        _phantomHidden = false;
+        _phantomSwing = false;
+        _phantomShot = false;
+    }
+
     static ClientMemory()
     {
         var match = new MatchConfig(new GameConfig());
