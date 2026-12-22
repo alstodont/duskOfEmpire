@@ -5,6 +5,7 @@
 ## Документы
 
 - [Концепт v1.1](docs/CONCEPT.md) — геймдизайн и архитектурные locks
+- [План боевого технодемо «Подстанция»](docs/TECH_DEMO.md) — сценарий, этапы и критерии приёмки v0.2
 - [ТЗ Phase 0](docs/PHASE0.md) — фундамент MonoGame / sim·render / host·client
 - [Движок](docs/ENGINE.md) — контракт шага, авторитета и кадра
 - [AGENTS.md](AGENTS.md) — brief для Cursor-агентов
