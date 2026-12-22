@@ -28,6 +28,7 @@ public sealed class HostWorld : ISimClock, IDisposable
     private readonly Vector2 _spawn;
     private readonly NoiseBoard _noise = new();
     private readonly HordeBoard _horde = new();
+    private readonly CueBoard _cues = new();
     private readonly NoiseSystem _noiseSystem;
     private readonly bool _quarter;
     private Pose _previousPose;
@@ -52,8 +53,8 @@ public sealed class HostWorld : ISimClock, IDisposable
             AddSolid(collider.Bounds);
         _passage = new Passage { Center = new Vector2(6f, 0.9f), Half = new Vector2(0.45f, 0.4f) };
         _bodiesCollision = new CabinetWorld(_collision, _passage);
-        _noiseSystem = new NoiseSystem(match, _noise);
-        _systems = [new MovementSystem(), new CombatSystem(), _noiseSystem, new HordeSystem(match, _horde), new NpcSystem(match)];
+        _noiseSystem = new NoiseSystem(match, _noise, _cues);
+        _systems = [new MovementSystem(), new CombatSystem(_cues), _noiseSystem, new HordeSystem(match, _horde, _cues), new NpcSystem(match, _cues)];
         _quarter = MathF.Abs(map.Spawn.X - 6f) < 0.05f && MathF.Abs(map.Spawn.Y + 2f) < 0.05f;
         if (_quarter)
             PlaceCover();
@@ -73,6 +74,12 @@ public sealed class HostWorld : ISimClock, IDisposable
     public Arms PlayerArms => _world.Get<Arms>(_player);
     public Vital PlayerVital => _world.Get<Vital>(_player);
     public float LastNoiseRadiusM => _noise.LastRadiusM;
+    public Vector2 LastNoiseAt => _noise.LastAt;
+    public float HeardNoiseRadiusM => _noise.HeardRadiusM;
+    public Vector2 HeardNoiseAt => _noise.HeardAt;
+    public float HeardNoiseHeading => _noise.HeardHeading;
+    public bool HeardNoiseDirected => _noise.HeardDirected;
+    public IReadOnlyList<SimCue> Cues => _cues.Items;
     public bool CaptureStarted => _horde.Started;
     public int WavesLaunched => _horde.Waves;
     public float CaptureProgress => _horde.Progress;
@@ -137,6 +144,7 @@ public sealed class HostWorld : ISimClock, IDisposable
         Input = default;
         _noiseSystem.Reset();
         _horde.Reset();
+        _cues.Clear();
         if (_quarter)
             PlaceCover();
         Remember();
@@ -146,6 +154,7 @@ public sealed class HostWorld : ISimClock, IDisposable
     public void Step(float fixedDt)
     {
         HoldPrevious();
+        _cues.Clear();
         var ctx = new SimContext
         {
             FixedDt = fixedDt,

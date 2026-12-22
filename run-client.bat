@@ -1,12 +1,15 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-set "DOTNET_ROOT=%USERPROFILE%\.dotnet"
-set "PATH=%DOTNET_ROOT%;%PATH%"
-if not exist "%DOTNET_ROOT%\dotnet.exe" (
-  echo .NET 8 SDK not found at %DOTNET_ROOT%
-  pause
-  exit /b 1
+if exist "%~dp0dist\win-x64\DuskOfEmpire.Client.exe" (
+  start "" "%~dp0dist\win-x64\DuskOfEmpire.Client.exe"
+  exit /b 0
 )
-"%DOTNET_ROOT%\dotnet.exe" run --project src\DuskOfEmpire.Client
-if errorlevel 1 pause
+if exist "%~dp0DuskOfEmpire.Client.exe" (
+  start "" "%~dp0DuskOfEmpire.Client.exe"
+  exit /b 0
+)
+echo Autonomous Windows x64 build was not found.
+echo Run publish-win-x64.bat on a machine with the .NET 8 SDK, then start this script again.
+pause
+exit /b 1

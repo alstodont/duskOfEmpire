@@ -141,6 +141,7 @@ public readonly struct RenderContext
     public bool PlayerPresent { get; init; }
     public int Weapon { get; init; }
     public float PlayerTravel { get; init; }
+    public float PlayerMoveRadians { get; init; }
     public bool ShotFlying { get; init; }
     public Vector2 Cabinet { get; init; }
     public Vector2 CabinetHalf { get; init; }

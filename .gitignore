@@ -5,3 +5,5 @@ obj/
 *.user
 *.suo
 imgui.ini
+dist/
+measure.txt

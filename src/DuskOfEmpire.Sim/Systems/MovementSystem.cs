@@ -22,6 +22,9 @@ public sealed class MovementSystem : ISimSystem
         var half = new Vector2(ctx.PlayerHalfM, ctx.PlayerHalfM);
         var before = pose.Position;
         pose.Position = ctx.Collision.Move(pose.Position, half, move * ctx.MoveSpeedMps * ctx.FixedDt);
-        arms.Travel += Vector2.Distance(before, pose.Position);
+        var walked = pose.Position - before;
+        arms.Travel += walked.Length();
+        if (walked.LengthSquared() > 0.0000001f)
+            arms.MoveRadians = MathF.Atan2(walked.Y, walked.X);
     }
 }

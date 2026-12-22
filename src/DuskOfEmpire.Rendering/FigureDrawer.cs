@@ -124,7 +124,7 @@ public sealed class FigureDrawer : IDisposable
         if (ctx.PlayerPresent)
         {
             PlayerClip(ctx, moving, out var name, out var phase);
-            DrawFolder("player", name, phase, ctx.PlayerPosition, ctx.PlayerAimRadians, ctx.PlayerFacingRadians, default, ctx.Weapon, Color.White, true);
+            DrawFolder("player", name, phase, ctx.PlayerPosition, ctx.PlayerFacingRadians, ctx.PlayerFacingRadians, default, ctx.Weapon, Color.White, true, ctx.PlayerMoveRadians);
         }
 
         var bodies = ctx.Bodies;
@@ -137,7 +137,7 @@ public sealed class FigureDrawer : IDisposable
             // shortcut: travel stays after a stop, so the step pose holds until the next clip
             _soft = SoftBody(stage);
             NpcClip(body.Kind, body.Clip, body.Flashing, body.Travel > 0f, body.ClipTime, body.FlashTime, body.Speed, body.Travel, body.Health, ctx.PlayerPresent, false, out var name, out var phase);
-            DrawFolder(Folder(body.Kind), name, phase, body.Position, body.FacingRadians, body.FacingRadians, body.Look, body.Look.Weapon, _soft ? BodyTint(stage) : Color.White, false);
+            DrawFolder(Folder(body.Kind), name, phase, body.Position, body.FacingRadians, body.FacingRadians, body.Look, body.Look.Weapon, _soft ? BodyTint(stage) : Color.White, false, body.FacingRadians);
             _soft = false;
         }
 
@@ -149,7 +149,7 @@ public sealed class FigureDrawer : IDisposable
             {
                 _soft = true;
                 NpcClip(NpcKind.Zombie, ctx.Memory.PhantomClip, false, ctx.Memory.PhantomSwing, ctx.Memory.PhantomClipTime, 0f, NpcRules.ApproachMps, ctx.Memory.PhantomSwing ? 0.2f : 0f, NpcRules.ZombieHealth, false, false, out var name, out var phase);
-                DrawFolder("zombie", name, phase, at, ctx.Memory.PhantomFacing, ctx.Memory.PhantomFacing, PhantomLook(ctx), 0, BodyTint(stage), false);
+                DrawFolder("zombie", name, phase, at, ctx.Memory.PhantomFacing, ctx.Memory.PhantomFacing, PhantomLook(ctx), 0, BodyTint(stage), false, ctx.Memory.PhantomFacing);
                 _soft = false;
             }
         }
@@ -217,9 +217,11 @@ public sealed class FigureDrawer : IDisposable
         FigureLook look,
         int weapon,
         Color tint,
-        bool player)
+        bool player,
+        float stride)
     {
         _length = player ? BodySpan() : 1f;
+        var legs = player ? stride : facing;
         var clip = clipName == null ? null : _art.OpenClip(folder, clipName, true);
         var frame = clip == null ? 0 : ClipSet.Frame(clip.Frames, phase);
         if (player)
@@ -227,7 +229,7 @@ public sealed class FigureDrawer : IDisposable
             var rifle = weapon == 0 && _art.Open("player/rifle-body/0.png") != null;
             if (rifle)
             {
-                DrawPlayerLegs(folder, clip, frame, pos, facing, tint);
+                DrawPlayerLegs(folder, clip, frame, pos, legs, tint);
                 if (_art.Open("player/rifle-cloak/0.png") != null)
                     DrawPart(folder, "rifle-cloak", 0, clip, frame, 0, pos, facing, tint);
                 else
@@ -238,7 +240,7 @@ public sealed class FigureDrawer : IDisposable
                 return;
             }
 
-            DrawPlayerLegs(folder, clip, frame, pos, facing, tint);
+            DrawPlayerLegs(folder, clip, frame, pos, legs, tint);
             DrawPart(folder, "cloak", 0, clip, frame, 0, pos, facing, tint, CloakFit());
             DrawPart(folder, "body", 0, clip, frame, 0, pos, facing, tint);
             DrawPart(folder, "arms", 0, clip, frame, 0, pos, facing, tint);

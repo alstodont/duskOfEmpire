@@ -29,5 +29,6 @@
     <Content Include="..\..\data\maps\test_city.json" Link="data\maps\test_city.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\DuskOfEmpire.Rendering\Content\art\**\*.png" Link="art\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\DuskOfEmpire.Rendering\Content\art\**\*.txt" Link="art\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Content\sfx\*.wav" Link="sfx\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

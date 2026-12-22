@@ -9,6 +9,10 @@ public sealed class CombatSystem : ISimSystem
 {
     private readonly QueryDescription _npcs = new QueryDescription().WithAll<Npc, Pose>();
     private readonly List<Entity> _dead = new();
+    private readonly CueBoard? _cues;
+    private bool _shotCued;
+
+    public CombatSystem(CueBoard? cues = null) => _cues = cues;
 
     public void Update(in SimContext ctx)
     {
@@ -57,12 +61,18 @@ public sealed class CombatSystem : ISimSystem
                 arms.ShotFrom = pose.Position;
                 arms.ShotDir = direction;
                 arms.ShotTraveled = 0f;
+                if (!_shotCued)
+                {
+                    _cues?.Add(CueKind.Shot);
+                    _shotCued = true;
+                }
             }
 
             if (arms.FlashTime >= 1f / FrameRules.MaxCycles)
             {
                 arms.Flashing = false;
                 arms.FlashTime = 0f;
+                _shotCued = false;
             }
         }
 
@@ -112,6 +122,7 @@ public sealed class CombatSystem : ISimSystem
         {
             ref var npc = ref world.Get<Npc>(struck);
             npc.Health = NpcRules.AfterRay(npc.Health);
+            _cues?.Add(CueKind.Hit);
             if (npc.Health == 0)
             {
                 if (npc.Kind == NpcKind.Barrel)
@@ -175,6 +186,7 @@ public sealed class CombatSystem : ISimSystem
             if (npc.Health < 0)
                 npc.Health = 0;
             hit = true;
+            _cues?.Add(CueKind.Strike);
             if (npc.Health == 0)
                 _dead.Add(entity);
         });

@@ -12,12 +12,14 @@ internal sealed class HordeSystem : ISimSystem
 {
     private readonly IMatchConfig _match;
     private readonly HordeBoard _board;
+    private readonly CueBoard? _cues;
     private readonly List<Birth> _births = new();
 
-    public HordeSystem(IMatchConfig match, HordeBoard board)
+    public HordeSystem(IMatchConfig match, HordeBoard board, CueBoard? cues = null)
     {
         _match = match;
         _board = board;
+        _cues = cues;
     }
 
     public void Update(in SimContext ctx)
@@ -54,6 +56,7 @@ internal sealed class HordeSystem : ISimSystem
             if (need > 0f && node.Progress >= need && !node.Captured)
             {
                 node.Captured = true;
+                _cues?.Add(CueKind.Capture);
                 if (_board.CapturedCount >= _board.Nodes.Length)
                     _board.Won = true;
             }

@@ -37,8 +37,23 @@ public sealed class Game1 : Game
     private ClientWorld? _client;
     private IClientPrefs? _prefs;
     private CubeRenderer? _renderer;
+    private GameHud? _hud;
+    private ClientAudio? _audio;
     private DebugOverlay? _overlay;
     private ClientMemory? _memory;
+    private bool _debugOn;
+    private float _heardNoiseM;
+    private System.Numerics.Vector2 _heardNoiseAt;
+    private float _heardNoiseHeading;
+    private bool _heardNoiseDirected;
+    private float _heardHold;
+    private readonly int _measureFrames;
+    private int _drawnFrames;
+    private double _frameMsPeak;
+    private double _frameMsSum;
+    private double _stepMsPeak;
+    private int _peakBodies;
+    private const int MeasureWarmup = 30;
     private readonly List<NpcView> _drawBodies = new();
     private float _accumulator;
     private bool _reloadPrefs;
@@ -53,6 +68,7 @@ public sealed class Game1 : Game
         IsFixedTimeStep = false;
         Window.Title = "duskOfEmpire";
         _dataRoot = Path.Combine(AppContext.BaseDirectory, "data");
+        _measureFrames = int.TryParse(Environment.GetEnvironmentVariable("DOE_MEASURE_FRAMES"), out var frames) ? frames : 0;
     }
 
     protected override void Initialize()
@@ -73,6 +89,9 @@ public sealed class Game1 : Game
         _renderer = new CubeRenderer(GraphicsDevice, _camera);
         _renderer.Resize(GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
         _renderer.BindEffects(Content.Load<Effect>("memory"), Content.Load<Effect>("light"));
+        _hud = new GameHud(GraphicsDevice);
+        _audio = new ClientAudio(AppContext.BaseDirectory);
+        _audio.SetVolume(_prefs.Volume);
         _memory = new ClientMemory();
         _overlay = new DebugOverlay(this);
         LanSocketCheck.Run();
@@ -87,6 +106,8 @@ public sealed class Game1 : Game
             Exit();
         if (keys.IsKeyDown(Keys.F) && !_lampKeys.IsKeyDown(Keys.F))
             _lampOn = !_lampOn;
+        if (keys.IsKeyDown(Keys.F3) && !_lampKeys.IsKeyDown(Keys.F3))
+            _debugOn = !_debugOn;
         if (_client is not null
             && _memory is not null
             && (_client.Host.PlayerVital.Gone || _client.Host.AttemptWon)
@@ -96,6 +117,8 @@ public sealed class Game1 : Game
             _client.Host.Restart();
             _memory.Reset();
             _accumulator = 0f;
+            _heardNoiseM = 0f;
+            _heardHold = 0f;
         }
 
         _lampKeys = keys;
@@ -106,6 +129,7 @@ public sealed class Game1 : Game
         {
             _reloadPrefs = false;
             _prefs = ConfigLoader.LoadClient(Path.Combine(_dataRoot, "client.json"));
+            _audio?.SetVolume(_prefs.Volume);
         }
 
         var pose = BlendPose(_client.Host.PreviousPlayerPose, _client.Host.PlayerPose, Alpha());
@@ -121,7 +145,13 @@ public sealed class Game1 : Game
         var steps = 0;
         while (_accumulator >= fixedDt && steps < MaxStepsPerFrame)
         {
+            var stepWatch = System.Diagnostics.Stopwatch.StartNew();
             _client.Host.Step(fixedDt);
+            stepWatch.Stop();
+            if (stepWatch.Elapsed.TotalMilliseconds > _stepMsPeak)
+                _stepMsPeak = stepWatch.Elapsed.TotalMilliseconds;
+            _audio?.Play(_client.Host.Cues, fixedDt);
+            NoteNoise();
             _accumulator -= fixedDt;
             steps++;
         }
@@ -136,7 +166,7 @@ public sealed class Game1 : Game
 
     protected override void Draw(GameTime gameTime)
     {
-        if (_client is null || _prefs is null || _renderer is null || _overlay is null || _maps is null || _memory is null)
+        if (_client is null || _prefs is null || _renderer is null || _overlay is null || _maps is null || _memory is null || _hud is null)
         {
             GraphicsDevice.Clear(Color.Black);
             base.Draw(gameTime);
@@ -190,6 +220,7 @@ public sealed class Game1 : Game
             MoveSpeedMps = _client.Host.Match.MoveSpeedMps,
             Weapon = arms.Weapon,
             PlayerTravel = arms.Travel,
+            PlayerMoveRadians = arms.Travel > 0.0001f ? arms.MoveRadians : pose.FacingRadians,
             ShotFlying = arms.ShotFlying,
             Cabinet = _client.Host.Cabinet,
             CabinetHalf = _client.Host.CabinetHalf,
@@ -207,22 +238,94 @@ public sealed class Game1 : Game
             CaptureRadiusM = _client.Host.CaptureRadiusM,
             NodesCaptured = _client.Host.NodesCaptured,
         });
-        _overlay.Draw(
-            gameTime,
-            _client.Host.TickIndex,
-            Version,
-            _prefs,
-            _client.Host.Match,
-            _client.Host.Match.Snapshot.Memory,
-            arms.Weapon == 0 ? "primary" : "secondary",
+        var horde = _client.Host.Match.Snapshot.Horde;
+        var need = _client.Host.ActiveNode == 2 && horde.Node3CaptureSec > 0f ? horde.Node3CaptureSec : horde.CaptureSec;
+        _hud.Draw(
             vital.Health,
-            _client.Host.LastNoiseRadiusM,
-            _client.Host.WavesLaunched,
+            NpcRules.PlayerHealth,
+            _heardNoiseM,
+            hordeShotCap(),
+            pose.Position,
+            _heardNoiseAt,
+            _heardNoiseHeading,
+            _heardNoiseDirected,
             _client.Host.CaptureProgress,
-            () => _reloadPrefs = true,
-            () => _memory.PlacePhantom(),
-            kind => _client.Host.Place(kind));
+            need,
+            _client.Host.NodesCaptured,
+            _client.Host.WavesLaunched,
+            _client.Host.AttemptWon,
+            vital.Gone);
+        if (_debugOn)
+        {
+            _overlay.Draw(
+                gameTime,
+                _client.Host.TickIndex,
+                Version,
+                _prefs,
+                _client.Host.Match,
+                _client.Host.Match.Snapshot.Memory,
+                arms.Weapon == 0 ? "primary" : "secondary",
+                vital.Health,
+                _client.Host.LastNoiseRadiusM,
+                _client.Host.WavesLaunched,
+                _client.Host.CaptureProgress,
+                () => _reloadPrefs = true,
+                () => _memory.PlacePhantom(),
+                kind => _client.Host.Place(kind));
+        }
+
+        NoteFrame(gameTime);
         base.Draw(gameTime);
+    }
+
+    private float hordeShotCap()
+    {
+        var shot = _client!.Host.Match.Snapshot.Noise.ShotRadiusM;
+        return shot > 0.1f ? shot : 1f;
+    }
+
+    private void NoteNoise()
+    {
+        if (_client is null)
+            return;
+        if (_client.Host.LastNoiseRadiusM > 0.01f)
+        {
+            _heardNoiseM = _client.Host.HeardNoiseRadiusM;
+            _heardNoiseAt = _client.Host.HeardNoiseAt;
+            _heardNoiseHeading = _client.Host.HeardNoiseHeading;
+            _heardNoiseDirected = _client.Host.HeardNoiseDirected;
+            _heardHold = 0.45f;
+            return;
+        }
+
+        if (_heardHold > 0f)
+            _heardHold -= 1f / _client.Host.TickRate;
+        if (_heardHold <= 0f)
+            _heardNoiseM = 0f;
+    }
+
+    private void NoteFrame(GameTime gameTime)
+    {
+        var bodies = _client!.Host.Bodies.Count;
+        if (bodies > _peakBodies)
+            _peakBodies = bodies;
+        if (_measureFrames <= 0)
+            return;
+        _drawnFrames++;
+        if (_drawnFrames <= MeasureWarmup)
+            return;
+        var frameMs = gameTime.ElapsedGameTime.TotalMilliseconds;
+        _frameMsSum += frameMs;
+        if (frameMs > _frameMsPeak)
+            _frameMsPeak = frameMs;
+        if (_drawnFrames < _measureFrames)
+            return;
+        var counted = _drawnFrames - MeasureWarmup;
+        var path = Path.Combine(AppContext.BaseDirectory, "measure.txt");
+        File.WriteAllText(
+            path,
+            $"frames {_drawnFrames}{Environment.NewLine}warmup {MeasureWarmup}{Environment.NewLine}frameMsPeak {_frameMsPeak:0.00}{Environment.NewLine}frameMsAvg {(counted > 0 ? _frameMsSum / counted : 0):0.00}{Environment.NewLine}stepMsPeak {_stepMsPeak:0.00}{Environment.NewLine}peakBodies {_peakBodies}{Environment.NewLine}viewport {GraphicsDevice.Viewport.Width}x{GraphicsDevice.Viewport.Height}{Environment.NewLine}");
+        Exit();
     }
 
     private void FillShade(System.Numerics.Vector2 player)
@@ -236,7 +339,7 @@ public sealed class Game1 : Game
             _shade.Add(Aabb.FromCenter(_client.Host.Cabinet, half));
         foreach (var body in _drawBodies)
         {
-            if (_memory!.StageAt(body.Position) == MemoryRules.Unseen)
+            if (_memory!.StageAt(body.Position) != MemoryRules.Clear)
                 continue;
             var bodyHalf = NpcRules.Half(body.Kind);
             _shade.Add(Aabb.FromCenter(body.Position, new System.Numerics.Vector2(bodyHalf, bodyHalf)));
@@ -308,6 +411,8 @@ public sealed class Game1 : Game
     {
         _client?.Host.Dispose();
         _renderer?.Dispose();
+        _hud?.Dispose();
+        _audio?.Dispose();
         base.UnloadContent();
     }
 }

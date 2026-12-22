@@ -19,7 +19,13 @@ public sealed class NpcSystem : ISimSystem
     private readonly List<Vector2> _spots = new();
     private readonly List<float> _halves = new();
 
-    public NpcSystem(IMatchConfig match) => _match = match;
+    private readonly CueBoard? _cues;
+
+    public NpcSystem(IMatchConfig match, CueBoard? cues = null)
+    {
+        _match = match;
+        _cues = cues;
+    }
 
     public void Update(in SimContext ctx)
     {
@@ -38,7 +44,10 @@ public sealed class NpcSystem : ISimSystem
         var herder = _match.Snapshot.Herder;
         {
             ref var vital = ref world.Get<Vital>(ctx.Player);
+            var poisonBefore = vital.Health;
             NpcRules.TickPoison(ref vital, dt);
+            if (vital.Health < poisonBefore)
+                _cues?.Add(CueKind.Strike);
         }
         _crabOwners.Clear();
         world.Query(in _npcs, (ref Npc npc) =>
@@ -335,10 +344,13 @@ public sealed class NpcSystem : ISimSystem
 
         var next = NpcRules.StepToward(pose.Position, target, dt, blocked, mps);
         pose.Position = collision.Move(pose.Position, new Vector2(half, half), next - pose.Position);
-        return Vector2.Distance(before, pose.Position);
+        var walked = pose.Position - before;
+        if (walked.LengthSquared() > 0.0000001f)
+            pose.FacingRadians = MathF.Atan2(walked.Y, walked.X);
+        return walked.Length();
     }
 
-    private static void Strike(
+    private void Strike(
         World world,
         Entity playerEntity,
         Vector2 player,
@@ -371,6 +383,8 @@ public sealed class NpcSystem : ISimSystem
         ref var vital = ref world.Get<Vital>(playerEntity);
         var before = vital.Health;
         NpcRules.Hurt(ref vital, tick.Damage);
+        if (vital.Health < before)
+            _cues?.Add(CueKind.Strike);
         if (!tick.Knock || vital.Health >= before)
             return;
         vital.Down = NpcRules.DownSec;
@@ -541,7 +555,7 @@ public sealed class NpcSystem : ISimSystem
         _births.Add(new Birth(NpcKind.Zombie, point, facing, default));
     }
 
-    private static void StepHunter(
+    private void StepHunter(
         World world,
         ICollisionWorld collision,
         Entity playerEntity,
@@ -593,7 +607,7 @@ public sealed class NpcSystem : ISimSystem
         npc.ShotWait = 0f;
     }
 
-    private static void AdvanceHunter(
+    private void AdvanceHunter(
         World world,
         ICollisionWorld collision,
         Entity playerEntity,
@@ -634,7 +648,10 @@ public sealed class NpcSystem : ISimSystem
 
         npc.ShotTraveled += best;
         if (hit)
+        {
             NpcRules.Hurt(ref vital, NpcRules.HunterDamage);
+            _cues?.Add(CueKind.Hit);
+        }
         if (hit || best < step - 0.0001f || npc.ShotTraveled >= range - 0.0001f)
             EndShot(ref npc);
     }

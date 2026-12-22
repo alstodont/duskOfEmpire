@@ -21,4 +21,5 @@ public struct Arms
     public float KickTime;
     public bool KickSpent;
     public float Travel;
+    public float MoveRadians;
 }

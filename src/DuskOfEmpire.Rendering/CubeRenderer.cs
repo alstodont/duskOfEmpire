@@ -546,8 +546,11 @@ public sealed class CubeRenderer : IRenderSystem, IDisposable
         var bodies = ctx.Bodies;
         for (var i = 0; i < bodies.Count; i++)
         {
-            if (bodies[i].Tracer)
-                DrawTracer(ctx, bodies[i].TracerAt);
+            if (!bodies[i].Tracer)
+                continue;
+            if (ctx.Memory.StageAt(bodies[i].Position) != MemoryRules.Clear)
+                continue;
+            DrawTracer(ctx, bodies[i].TracerAt);
         }
     }
 
