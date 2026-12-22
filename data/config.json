@@ -17,6 +17,28 @@
     "FirstSec": 30,
     "RepeatSec": 60
   },
+  "Noise": {
+    "StepRadiusM": 7,
+    "ShotRadiusM": 32,
+    "WallHearShare": 0.4,
+    "SightM": 10,
+    "SearchSec": 3,
+    "LoseSec": 2
+  },
+  "Horde": {
+    "CaptureX": 6,
+    "CaptureY": 0.4,
+    "CaptureRadiusM": 2.2,
+    "CaptureSec": 8,
+    "Wave1Count": 3,
+    "Wave2Count": 4,
+    "WaveGapSec": 6,
+    "WaveSpawnM": 14,
+    "SeparateM": 0.9,
+    "CoverX": 6,
+    "CoverY": 10.2,
+    "CoverCount": 3
+  },
   "Item": {},
   "Slots": {},
   "Loot": {

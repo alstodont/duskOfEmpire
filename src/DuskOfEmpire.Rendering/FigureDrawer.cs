@@ -148,8 +148,8 @@ public sealed class FigureDrawer : IDisposable
             if (!ctx.Memory.PhantomHidden && stage != MemoryRules.Clear && !UnderRoof(ctx, at))
             {
                 _soft = true;
-                NpcClip(NpcKind.Beast, ctx.Memory.PhantomClip, false, false, ctx.Memory.PhantomClipTime, 0f, NpcRules.BeastMps, 0f, NpcRules.BeastHealth, false, false, out var name, out var phase);
-                DrawFolder("beast", name, phase, at, ctx.Memory.PhantomFacing, ctx.Memory.PhantomFacing, PhantomLook(ctx), 0, BodyTint(stage), false);
+                NpcClip(NpcKind.Zombie, ctx.Memory.PhantomClip, false, ctx.Memory.PhantomSwing, ctx.Memory.PhantomClipTime, 0f, NpcRules.ApproachMps, ctx.Memory.PhantomSwing ? 0.2f : 0f, NpcRules.ZombieHealth, false, false, out var name, out var phase);
+                DrawFolder("zombie", name, phase, at, ctx.Memory.PhantomFacing, ctx.Memory.PhantomFacing, PhantomLook(ctx), 0, BodyTint(stage), false);
                 _soft = false;
             }
         }
@@ -659,7 +659,7 @@ public sealed class FigureDrawer : IDisposable
         var bodies = ctx.Bodies;
         for (var i = 0; i < bodies.Count; i++)
         {
-            if (bodies[i].Kind == NpcKind.Beast)
+            if (bodies[i].Kind == NpcKind.Zombie)
                 return bodies[i].Look;
         }
 

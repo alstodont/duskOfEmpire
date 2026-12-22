@@ -110,7 +110,10 @@ public readonly struct SimContext
     public float KickDamage { get; init; }
     public Passage? Passage { get; init; }
     public IReadOnlyList<ICollider> Walls { get; init; }
+    public IReadOnlyList<NoiseEvent> Noises { get; init; }
 }
+
+public readonly record struct NoiseEvent(Vector2 At, float RadiusM);
 
 public readonly struct RenderContext
 {

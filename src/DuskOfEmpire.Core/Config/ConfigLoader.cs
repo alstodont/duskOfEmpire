@@ -19,6 +19,8 @@ public static class ConfigLoader
             || config.Herder is null || config.Item is null || config.Slots is null
             || config.Loot is null)
             throw new InvalidDataException($"{path} is missing a section");
+        config.Noise ??= new NoiseSection();
+        config.Horde ??= new HordeSection();
         return config;
     }
 

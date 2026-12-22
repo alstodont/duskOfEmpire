@@ -14,6 +14,10 @@ public sealed class NpcSystem : ISimSystem
     private readonly List<Entity> _crabOwners = new();
     private readonly List<Birth> _births = new();
     private readonly List<Vector2> _zombies = new();
+    private readonly List<Vector2> _stalkers = new();
+    private readonly List<Entity> _ids = new();
+    private readonly List<Vector2> _spots = new();
+    private readonly List<float> _halves = new();
 
     public NpcSystem(IMatchConfig match) => _match = match;
 
@@ -45,11 +49,16 @@ public sealed class NpcSystem : ISimSystem
 
         _births.Clear();
         _zombies.Clear();
+        _stalkers.Clear();
         var walls = ctx.Walls;
+        var noise = _match.Snapshot.Noise;
+        var noises = ctx.Noises;
         world.Query(in _npcs, (ref Npc npc, ref Pose pose) =>
         {
             if (npc.Kind == NpcKind.Zombie)
                 _zombies.Add(pose.Position);
+            if (npc.Kind == NpcKind.Stalker && npc.Health > 0)
+                _stalkers.Add(pose.Position);
         });
         world.Query(in _npcs, (Entity entity, ref Npc npc, ref Pose pose) =>
         {
@@ -58,7 +67,10 @@ public sealed class NpcSystem : ISimSystem
             switch (npc.Kind)
             {
                 case NpcKind.Zombie:
-                    npc.Travel += Approach(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
+                    if (Hunts(collision, walls, noise, noises, player, alive, Called(pose.Position), dt, ref npc, ref pose))
+                        npc.Travel += ApproachAround(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
+                    else if (npc.Alert is NoiseRules.Hunt or NoiseRules.Search)
+                        npc.Travel += ApproachAround(collision, npc.LastHeard, dt, NpcRules.ApproachMps, half, ref pose);
                     Strike(world, playerEntity, player, playerHalf, ref npc, pose, dt, alive, 1, false);
                     break;
                 case NpcKind.Womb:
@@ -84,13 +96,19 @@ public sealed class NpcSystem : ISimSystem
                     npc.Travel += Approach(collision, roam, dt, NpcRules.ApproachMps, half, ref pose);
                     break;
                 case NpcKind.Beast:
-                    npc.Travel += Approach(collision, player, dt, NpcRules.BeastMps, half, ref pose);
+                    if (Hunts(collision, walls, noise, noises, player, alive, false, dt, ref npc, ref pose))
+                        npc.Travel += ApproachAround(collision, player, dt, NpcRules.BeastMps, half, ref pose);
+                    else if (npc.Alert is NoiseRules.Hunt or NoiseRules.Search)
+                        npc.Travel += ApproachAround(collision, npc.LastHeard, dt, NpcRules.BeastMps, half, ref pose);
                     // the step clip is not an attack; 1 then 3 stay on spread and close
                     Strike(world, playerEntity, player, playerHalf, ref npc, pose, dt, alive, 2, true);
                     break;
                 case NpcKind.Modest:
-                    if (NpcRules.ModestCloses(player, facing, pose.Position, stanceRange, stanceHalf))
-                        npc.Travel += Approach(collision, player, dt, NpcRules.ModestMps, half, ref pose);
+                    if (Hunts(collision, walls, noise, noises, player, alive, false, dt, ref npc, ref pose)
+                        && NpcRules.ModestCloses(player, facing, pose.Position, stanceRange, stanceHalf))
+                        npc.Travel += ApproachAround(collision, player, dt, NpcRules.ModestMps, half, ref pose);
+                    else if (npc.Alert is NoiseRules.Hunt or NoiseRules.Search)
+                        npc.Travel += ApproachAround(collision, npc.LastHeard, dt, NpcRules.ModestMps, half, ref pose);
                     // the pointing clip is not this strike; the back hit stays 1
                     Strike(world, playerEntity, player, playerHalf, ref npc, pose, dt, alive, 1, false);
                     break;
@@ -98,15 +116,205 @@ public sealed class NpcSystem : ISimSystem
                     StepStalker(world, collision, walls, player, dt, ref npc, ref pose, half);
                     break;
                 case NpcKind.Hunter:
+                    if (Hunts(collision, walls, noise, noises, player, alive, false, dt, ref npc, ref pose))
+                        npc.Travel += ApproachAround(collision, player, dt, NpcRules.ApproachMps, half, ref pose);
+                    else if (npc.Alert is NoiseRules.Hunt or NoiseRules.Search)
+                        npc.Travel += ApproachAround(collision, npc.LastHeard, dt, NpcRules.ApproachMps, half, ref pose);
                     StepHunter(world, collision, playerEntity, player, playerHalf, stanceRange, stanceHalf, tickRate, dt, ref npc, ref pose, alive);
                     break;
             }
         });
+        Separate(collision, world);
 
         for (var i = 0; i < _births.Count; i++)
         {
             var birth = _births[i];
             NpcSpawn.Create(world, birth.Kind, birth.Position, birth.Facing, birth.Owner);
+        }
+    }
+
+    private bool Called(Vector2 zombie)
+    {
+        for (var i = 0; i < _stalkers.Count; i++)
+        {
+            if (NpcRules.InCall(Vector2.Distance(_stalkers[i], zombie)))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool Hunts(
+        ICollisionWorld collision,
+        IReadOnlyList<ICollider>? walls,
+        NoiseSection noise,
+        IReadOnlyList<NoiseEvent>? events,
+        Vector2 player,
+        bool alive,
+        bool called,
+        float dt,
+        ref Npc npc,
+        ref Pose pose)
+    {
+        if (!alive)
+        {
+            npc.Alert = NoiseRules.Idle;
+            npc.SearchClock = 0f;
+            return false;
+        }
+
+        var seen = SeesPlayer(collision, walls, pose.Position, player, noise.SightM);
+        var heard = TryHear(collision, walls, noise, events, pose.Position, out var source);
+        if (npc.Horde || called || seen)
+        {
+            npc.Alert = NoiseRules.Hunt;
+            npc.LastHeard = player;
+            npc.SearchClock = 0f;
+            return true;
+        }
+
+        if (heard)
+        {
+            npc.Alert = NoiseRules.Hunt;
+            npc.LastHeard = source;
+            npc.SearchClock = 0f;
+            return false;
+        }
+
+        if (npc.Alert == NoiseRules.Idle)
+            return false;
+
+        npc.Alert = NoiseRules.Search;
+        if (Vector2.Distance(pose.Position, npc.LastHeard) > 0.6f)
+            return false;
+        npc.SearchClock += dt;
+        if (npc.SearchClock < noise.SearchSec + noise.LoseSec)
+            return false;
+        npc.Alert = NoiseRules.Idle;
+        npc.SearchClock = 0f;
+        return false;
+    }
+
+    private static bool TryHear(
+        ICollisionWorld collision,
+        IReadOnlyList<ICollider>? walls,
+        NoiseSection noise,
+        IReadOnlyList<NoiseEvent>? events,
+        Vector2 ear,
+        out Vector2 source)
+    {
+        source = ear;
+        if (events == null)
+            return false;
+        var best = float.MaxValue;
+        var found = false;
+        for (var i = 0; i < events.Count; i++)
+        {
+            var noiseEvent = events[i];
+            var distance = Vector2.Distance(ear, noiseEvent.At);
+            var wall = walls != null && walls.Count > 0
+                ? Sight.Blocked(ear, noiseEvent.At, walls)
+                : CastBlocked(collision, ear, noiseEvent.At);
+            if (!NoiseRules.Heard(distance, noiseEvent.RadiusM, wall, noise.WallHearShare))
+                continue;
+            if (distance >= best)
+                continue;
+            best = distance;
+            source = noiseEvent.At;
+            found = true;
+        }
+
+        return found;
+    }
+
+    private static bool SeesPlayer(
+        ICollisionWorld collision,
+        IReadOnlyList<ICollider>? walls,
+        Vector2 from,
+        Vector2 player,
+        float sightM)
+    {
+        var distance = Vector2.Distance(from, player);
+        var blocked = walls != null && walls.Count > 0
+            ? Sight.Blocked(from, player, walls)
+            : CastBlocked(collision, from, player);
+        return NoiseRules.Sees(distance, sightM, blocked);
+    }
+
+    private static bool CastBlocked(ICollisionWorld collision, Vector2 from, Vector2 to)
+    {
+        var delta = to - from;
+        var length = delta.Length();
+        if (length < 0.05f)
+            return false;
+        return collision.Cast(from, delta / length, length) < length - 0.05f;
+    }
+
+    private static float ApproachAround(
+        ICollisionWorld collision,
+        Vector2 target,
+        float dt,
+        float mps,
+        float half,
+        ref Pose pose)
+    {
+        var delta = target - pose.Position;
+        if (delta.LengthSquared() > 0.0001f)
+        {
+            var length = delta.Length();
+            var probe = MathF.Min(mps * dt, length);
+            if (probe > 0.0001f && collision.Cast(pose.Position, delta / length, probe) < probe - 0.001f)
+            {
+                var side = new Vector2(-delta.Y, delta.X);
+                if (side.LengthSquared() > 0.0001f)
+                    side /= side.Length();
+                var left = pose.Position + side * 1.4f;
+                var right = pose.Position - side * 1.4f;
+                var leftFree = collision.Cast(pose.Position, side, 1.4f) >= 1.35f;
+                var rightFree = collision.Cast(pose.Position, -side, 1.4f) >= 1.35f;
+                if (leftFree && (!rightFree || Vector2.DistanceSquared(left, target) <= Vector2.DistanceSquared(right, target)))
+                    return Approach(collision, left, dt, mps, half, ref pose);
+                if (rightFree)
+                    return Approach(collision, right, dt, mps, half, ref pose);
+            }
+        }
+
+        return Approach(collision, target, dt, mps, half, ref pose);
+    }
+
+    private void Separate(ICollisionWorld collision, World world)
+    {
+        var gap = _match.Snapshot.Horde.SeparateM;
+        if (gap <= 0f)
+            return;
+        _ids.Clear();
+        _spots.Clear();
+        _halves.Clear();
+        world.Query(in _npcs, (Entity entity, ref Npc npc, ref Pose pose) =>
+        {
+            _ids.Add(entity);
+            _spots.Add(pose.Position);
+            _halves.Add(NpcRules.Half(npc.Kind));
+        });
+        for (var i = 0; i < _ids.Count; i++)
+        {
+            for (var j = i + 1; j < _ids.Count; j++)
+            {
+                var delta = _spots[j] - _spots[i];
+                var dist = delta.Length();
+                if (dist >= gap || dist < 0.0001f)
+                    continue;
+                var push = (gap - dist) * 0.5f;
+                var dir = delta / dist;
+                var halfI = new Vector2(_halves[i], _halves[i]);
+                var halfJ = new Vector2(_halves[j], _halves[j]);
+                ref var a = ref world.Get<Pose>(_ids[i]);
+                ref var b = ref world.Get<Pose>(_ids[j]);
+                a.Position = collision.Move(a.Position, halfI, -dir * push);
+                b.Position = collision.Move(b.Position, halfJ, dir * push);
+                _spots[i] = a.Position;
+                _spots[j] = b.Position;
+            }
         }
     }
 

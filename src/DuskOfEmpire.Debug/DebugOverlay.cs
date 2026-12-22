@@ -27,6 +27,9 @@ public sealed class DebugOverlay
         MemorySection memory,
         string weapon,
         int health,
+        float noiseM,
+        int waves,
+        float capture,
         Action reloadClientPrefs,
         Action placePhantom,
         Action<NpcKind> place)
@@ -38,6 +41,8 @@ public sealed class DebugOverlay
         ImGui.Text($"tick {tick} @ 30 Hz");
         ImGui.Text($"weapon {weapon}");
         ImGui.Text($"hp {health}");
+        ImGui.Text($"noise {noiseM:0.0} m");
+        ImGui.Text($"waves {waves} capture {capture:0.0}");
         ImGui.Text($"friendly fire {match.FriendlyFirePct}%");
         ImGui.Text($"volume {prefs.Volume:0.00}");
         ImGui.Text($"mouse {prefs.MouseSensitivity:0.00}");

@@ -230,27 +230,23 @@ public sealed class ClientMemory : IClientMemory
             away /= away.Length();
         var side = new Vector2(-away.Y, away.X);
         var sway = MathF.Sin(_phantomClock * 2.5f);
+        var span = StrikeRules.ClipSec * 2f;
+        var loop = _phantomClock % span;
+        _phantomClip = loop < StrikeRules.ClipSec ? 0 : 1;
+        _phantomClipTime = _phantomClip == 0 ? loop : loop - StrikeRules.ClipSec;
+        _phantomSwing = _phantomClip == 0;
+        _phantomShot = false;
         if (!_phantomWild)
         {
             _phantomPos = _phantomHome;
             _phantomFacing = MathF.Atan2(away.Y, away.X);
             _phantomHidden = false;
-            _phantomSwing = false;
-            _phantomShot = false;
-            _phantomClip = 0;
-            _phantomClipTime = 0f;
         }
         else
         {
-            _phantomPos = _phantomHome + side * (sway * 0.35f);
-            _phantomFacing = MathF.Atan2(side.Y, side.X);
+            _phantomPos = _phantomHome + side * (sway * 0.35f) - away * (0.15f * MathF.Abs(sway));
+            _phantomFacing = MathF.Atan2(-away.Y, -away.X);
             _phantomHidden = sway < -0.35f;
-            var span = StrikeRules.ClipSec * 2f;
-            var loop = _phantomClock % span;
-            _phantomClip = loop < StrikeRules.ClipSec ? 0 : 1;
-            _phantomClipTime = _phantomClip == 0 ? loop : loop - StrikeRules.ClipSec;
-            _phantomSwing = _phantomClip == 0;
-            _phantomShot = _phantomClip == 1;
         }
 
         if (Seen(_phantomPos))
@@ -326,7 +322,7 @@ public sealed class ClientMemory : IClientMemory
         _phantomClipTime = 0f;
         _phantomWild = MemoryRules.PhantomWanders(Random.Shared.Next(100));
         _phantomHidden = false;
-        _phantomLook = FigureLook.For(NpcKind.Beast, 1);
+        _phantomLook = FigureLook.For(NpcKind.Zombie, 1);
     }
 
     private void RememberCone()

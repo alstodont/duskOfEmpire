@@ -26,6 +26,10 @@ public sealed class HostWorld : ISimClock, IDisposable
     private readonly List<NpcView> _previousBodies = new();
     private readonly List<Entity> _doomed = new();
     private readonly Vector2 _spawn;
+    private readonly NoiseBoard _noise = new();
+    private readonly HordeBoard _horde = new();
+    private readonly NoiseSystem _noiseSystem;
+    private readonly bool _quarter;
     private Pose _previousPose;
     private bool _disposed;
 
@@ -48,7 +52,13 @@ public sealed class HostWorld : ISimClock, IDisposable
             AddSolid(collider.Bounds);
         _passage = new Passage { Center = new Vector2(6f, 0.9f), Half = new Vector2(0.45f, 0.4f) };
         _bodiesCollision = new CabinetWorld(_collision, _passage);
-        _systems = [new MovementSystem(), new CombatSystem(), new NpcSystem(match)];
+        _noiseSystem = new NoiseSystem(match, _noise);
+        _systems = [new MovementSystem(), new CombatSystem(), _noiseSystem, new HordeSystem(match, _horde), new NpcSystem(match)];
+        _quarter = MathF.Abs(map.Spawn.X - 6f) < 0.05f && MathF.Abs(map.Spawn.Y + 2f) < 0.05f;
+        if (_quarter)
+            PlaceCover();
+        Remember();
+        HoldPrevious();
     }
 
     public IMatchConfig Match { get; }
@@ -62,6 +72,13 @@ public sealed class HostWorld : ISimClock, IDisposable
     public Pose PreviousPlayerPose => _previousPose;
     public Arms PlayerArms => _world.Get<Arms>(_player);
     public Vital PlayerVital => _world.Get<Vital>(_player);
+    public float LastNoiseRadiusM => _noise.LastRadiusM;
+    public bool CaptureStarted => _horde.Started;
+    public int WavesLaunched => _horde.Waves;
+    public float CaptureProgress => _horde.Progress;
+    public bool PlayerInCapture => _horde.PlayerInside;
+    public Vector2 CaptureCenter => new(Match.Snapshot.Horde.CaptureX, Match.Snapshot.Horde.CaptureY);
+    public float CaptureRadiusM => Match.Snapshot.Horde.CaptureRadiusM;
 
     public int HealthOf(NpcKind kind)
     {
@@ -97,6 +114,10 @@ public sealed class HostWorld : ISimClock, IDisposable
         Array.Clear(_slot);
         TickIndex = 0;
         Input = default;
+        _noiseSystem.Reset();
+        _horde.Reset();
+        if (_quarter)
+            PlaceCover();
         Remember();
         HoldPrevious();
     }
@@ -123,6 +144,7 @@ public sealed class HostWorld : ISimClock, IDisposable
             SecondaryRangeM = Match.SecondaryRangeM,
             KickDamage = Match.KickDamage,
             Walls = _colliders,
+            Noises = _noise.Events,
         };
         foreach (var system in _systems)
             system.Update(in ctx);
@@ -137,6 +159,23 @@ public sealed class HostWorld : ISimClock, IDisposable
             return;
         _disposed = true;
         World.Destroy(_world);
+    }
+
+    public void PlaceAt(NpcKind kind, Vector2 point)
+    {
+        NpcSpawn.Create(_world, kind, point, 0f, default);
+        Remember();
+    }
+
+    public int Count(NpcKind kind)
+    {
+        var n = 0;
+        _world.Query(in _bodiesQuery, (ref Npc npc) =>
+        {
+            if (npc.Kind == kind)
+                n++;
+        });
+        return n;
     }
 
     public void Place(NpcKind kind)
@@ -223,6 +262,19 @@ public sealed class HostWorld : ISimClock, IDisposable
                 SpeedOf(npc),
                 npc.Look));
         });
+    }
+
+    private void PlaceCover()
+    {
+        var horde = Match.Snapshot.Horde;
+        var count = horde.CoverCount;
+        if (count <= 0)
+            return;
+        for (var i = 0; i < count; i++)
+        {
+            var x = horde.CoverX + (i - (count - 1) * 0.5f) * 1.6f;
+            NpcSpawn.Create(_world, NpcKind.Zombie, new Vector2(x, horde.CoverY), -MathF.PI * 0.5f, default);
+        }
     }
 
     private void AddBases()

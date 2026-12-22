@@ -25,6 +25,34 @@ public sealed class HerderSection
     public float RepeatSec { get; set; } = 60f;
 }
 
+// Demo starters: CONCEPT does not name these radii or timers.
+public sealed class NoiseSection
+{
+    public float StepRadiusM { get; set; } = 7f;
+    public float ShotRadiusM { get; set; } = 32f;
+    public float WallHearShare { get; set; } = 0.4f;
+    public float SightM { get; set; } = 10f;
+    public float SearchSec { get; set; } = 3f;
+    public float LoseSec { get; set; } = 2f;
+}
+
+// Demo starters: one capture pad on the current quarter, two waves.
+public sealed class HordeSection
+{
+    public float CaptureX { get; set; } = 6f;
+    public float CaptureY { get; set; } = 0.4f;
+    public float CaptureRadiusM { get; set; } = 2.2f;
+    public float CaptureSec { get; set; } = 8f;
+    public int Wave1Count { get; set; } = 3;
+    public int Wave2Count { get; set; } = 4;
+    public float WaveGapSec { get; set; } = 6f;
+    public float WaveSpawnM { get; set; } = 14f;
+    public float SeparateM { get; set; } = 0.9f;
+    public float CoverX { get; set; } = 6f;
+    public float CoverY { get; set; } = 10.2f;
+    public int CoverCount { get; set; } = 3;
+}
+
 public sealed class ItemSection;
 
 public sealed class SlotSection;
@@ -42,6 +70,8 @@ public sealed class GameConfig
     public PvpveSection Pvpve { get; init; } = new();
     public WombSection Womb { get; init; } = new();
     public HerderSection Herder { get; init; } = new();
+    public NoiseSection Noise { get; set; } = new();
+    public HordeSection Horde { get; set; } = new();
     public ItemSection Item { get; init; } = new();
     public SlotSection Slots { get; init; } = new();
     public LootSection Loot { get; init; } = new();

@@ -211,6 +211,9 @@ public sealed class Game1 : Game
             _client.Host.Match.Snapshot.Memory,
             arms.Weapon == 0 ? "primary" : "secondary",
             vital.Health,
+            _client.Host.LastNoiseRadiusM,
+            _client.Host.WavesLaunched,
+            _client.Host.CaptureProgress,
             () => _reloadPrefs = true,
             () => _memory.PlacePhantom(),
             kind => _client.Host.Place(kind));

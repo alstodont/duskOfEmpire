@@ -39,6 +39,10 @@ public struct Npc
     public bool Flashing;
     public float Travel;
     public FigureLook Look;
+    public byte Alert;
+    public Vector2 LastHeard;
+    public float SearchClock;
+    public bool Horde;
 }
 
 public readonly struct FigureLook
